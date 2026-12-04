@@ -1,6 +1,8 @@
 name: Release
-# Manual run: Actions tab, or `gh workflow run release.yml`.
+# Manual run: Actions tab, or `gh workflow run release.yml -f bump=patch`.
 
+# Opens the release PR and stages its packages. Merging the PR is what releases:
+# see tag-release.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -13,28 +15,26 @@ on:
           - minor
           - major
 
-jobs:
-  code:
-    name: Code
-    uses: ./.github/workflows/code.yml # zizmor: ignore[self-repository]
-    permissions:
-      contents: read
+permissions:
+  contents: read
 
-  release:
-    name: Build and Publish Release
-    needs: code
+jobs:
+  release-pr:
+    name: Open release PR
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     permissions:
-      contents: write
-      actions: write # start publish-npm.yml
+      contents: write # push the release branch
+      pull-requests: write # open the PR
+      actions: write # start publish.yml
     steps:
       # audit mode only (logs egress, doesn't block)
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
-      # release-it pushes the version-bump commit and tag, so the checkout
-      # must keep its credentials. git-cliff needs full history + tags.
+      # Pushes the release branch, so the checkout keeps its credentials.
+      # git-cliff needs full history and tags.
       - name: Checkout # zizmor: ignore[artipacked]
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,34 +45,27 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - name: Install dependencies
-        run: npm ci
-      # Sanity check so a broken build fails before any version bump.
-      - name: Build and verify artifacts
-        run: |
-          npm run build
-          node --check dist/index.js
-      - name: Configure git identity
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-      - name: release-it
-        id: release-it
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          BUMP: ${{ inputs.bump }}
-        run: npx release-it "$BUMP" --ci
-
-      # A separate run, not workflow_call: npm Trusted Publishing matches the
-      # filename of the workflow that started the run.
-      - name: Publish to npm
+        run: npm ci --ignore-scripts
+      - name: Create release branch and PR
         env:
           GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-          gh workflow run publish-npm.yml --ref "v$VERSION" -f version="$VERSION"
-          {
-            echo "## Release v$VERSION"
-            echo ""
-            echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
-            echo "- Publish NPM started; approve the staged package afterwards."
-          } >> "$GITHUB_STEP_SUMMARY"
+          TAG=$(npm version "$BUMP" --no-git-tag-version)
+          VERSION=${TAG#v}
+          BRANCH="release/$VERSION"
+          npx git-cliff --unreleased --tag "$TAG" --prepend CHANGELOG.md
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "chore(release): $TAG"
+          git push -u origin "$BRANCH"
+
+          gh pr create --base main --head "$BRANCH" --title "chore(release): $TAG" --body \
+          "Merge with a **merge commit**, only after the Publish run on this branch is green.
+          Then approve both staged packages: \`npm stage list\`, \`npm stage approve <stage-id>\`.
+
+          After pushing a fix here, reject what is already staged and run Publish again."
+
+          gh workflow run publish.yml --ref "$BRANCH"

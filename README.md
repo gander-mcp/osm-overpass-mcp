@@ -97,13 +97,23 @@ also runs daily (and on demand) via the non-blocking `Live Smoke` workflow.
 
 ## Releasing
 
-1. `Release` workflow (manual, pick `patch`/`minor`/`major`): release-it bumps
-   the version, updates `CHANGELOG.md`, tags `vX.Y.Z`, creates the GitHub
-   Release and then starts `Publish NPM` for that tag.
-2. `Publish NPM` workflow: stages the package on npm with provenance (Trusted
-   Publishing, no token) under both names, `@gander-mcp/osm-overpass-mcp` and
-   `osm-overpass-mcp`. Each becomes installable once a maintainer approves it
-   with 2FA: `npm stage list`, `npm stage approve <stage-id>`.
+1. Run the `Release` workflow and pick `patch`/`minor`/`major`. It opens a PR
+   from `release/X.Y.Z` (version and `CHANGELOG.md`) and starts `Publish` on
+   that branch.
+2. `Publish` tests, builds and stages the package on npm with provenance
+   (Trusted Publishing, no token) under both names,
+   `@gander-mcp/osm-overpass-mcp` and `osm-overpass-mcp`.
+3. When it is green, merge the PR with a **merge commit**. `Tag Release` then
+   tags `vX.Y.Z` and creates the GitHub Release with the staged files.
+4. Approve both packages with 2FA: `npm stage list`,
+   `npm stage approve <stage-id>`. Do this only after the merge.
+
+After pushing a fix to the release branch, `npm stage reject` what is already
+staged and run `Publish` on the branch again. To abandon a release, close the
+PR, delete the branch and reject the staged packages.
+
+The repository setting "Allow GitHub Actions to create and approve pull
+requests" must be enabled.
 
 ### First publication (manual, once)
 
@@ -125,7 +135,7 @@ git tag "v$VERSION" && git push origin "v$VERSION"
 ```
 
 Then on npmjs.com, in the settings of both packages, add a Trusted Publisher: GitHub
-Actions, repository `gander-mcp/osm-overpass-mcp`, workflow `publish-npm.yml`,
+Actions, repository `gander-mcp/osm-overpass-mcp`, workflow `publish.yml`,
 with staged publishing allowed. Provenance requires a public repository.
 
 ## Writing Overpass queries

@@ -1,14 +1,10 @@
-name: Publish NPM
-# Manual run: Actions tab, or `gh workflow run publish-npm.yml`.
+name: Publish
+# Manual run: Actions tab (pick the release branch), or
+# `gh workflow run publish.yml --ref release/X.Y.Z`.
 
-# Started by release.yml for the tag it has just created (or by hand, from that tag).
+# Started by release.yml on the release branch, before its PR is merged.
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: "NPM package version to publish (e.g., 1.2.3)"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -20,14 +16,14 @@ jobs:
     permissions:
       contents: read
 
-  publish-npm:
+  publish:
     name: Build, Attest and Stage
     needs: code
     runs-on: ubuntu-26.04
     permissions:
       id-token: write # npm Trusted Publishing, provenance and attestations
       attestations: write # build provenance attestations
-      contents: write # upload release assets
+      contents: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -50,15 +46,14 @@ jobs:
       - name: Install npm 11.19.1
         run: npm install -g npm@11.19.1 # zizmor: ignore[adhoc-packages]
 
-      - name: Verify package.json version matches release version
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
+      - name: Verify the version matches the release branch or tag
         run: |
-          PACKAGE_VERSION=$(node -p "require('./package.json').version")
-          if [ "$PACKAGE_VERSION" != "$RELEASE_VERSION" ]; then
-            echo "::error::package.json is $PACKAGE_VERSION, workflow input is $RELEASE_VERSION. Run the Release workflow first."
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "release/$VERSION" ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Run from release/$VERSION or v$VERSION, not $GITHUB_REF_NAME."
             exit 1
           fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
@@ -97,18 +92,21 @@ jobs:
           done
           exit "$status"
 
-      - name: Attach artifacts to the GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ inputs.version }}
-        run: gh release upload "v$RELEASE_VERSION" ./*.tgz sbom.json --clobber
+      # tag-release.yml attaches exactly these files to the GitHub Release
+      - name: Keep the staged packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: |
+            *.tgz
+            sbom.json
+          if-no-files-found: error
 
       - name: Summary
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           {
-            echo "## Staged @gander-mcp/osm-overpass-mcp and osm-overpass-mcp $RELEASE_VERSION"
+            echo "## Staged @gander-mcp/osm-overpass-mcp and osm-overpass-mcp $VERSION"
             echo ""
-            echo "Approve both with 2FA: \`npm stage list\`, then \`npm stage approve <stage-id>\`."
+            echo "1. Merge the release PR with a **merge commit**."
+            echo "2. Approve both with 2FA: \`npm stage list\`, then \`npm stage approve <stage-id>\`."
           } >> "$GITHUB_STEP_SUMMARY"

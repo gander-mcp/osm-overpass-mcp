@@ -1,0 +1,67 @@
+name: Tag Release
+
+# After a release PR is merged: tag the staged commit and create the GitHub
+# Release. Does nothing while package.json's version is already tagged.
+on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  tag-release:
+    name: Tag and GitHub Release
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write # create the tag and the release
+      actions: read # download the staged packages
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check whether this version is already tagged
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "v$VERSION already released."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Setup Node
+        if: steps.version.outputs.new
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Install dependencies
+        if: steps.version.outputs.new
+        run: npm ci --ignore-scripts
+      - name: Create GitHub Release
+        if: steps.version.outputs.new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          read -r RUN_ID SHA < <(gh run list --workflow publish.yml --branch "release/$VERSION" \
+            --status success --limit 1 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"') || true
+          # HEAD^2 is the merged branch head: it must be exactly what was staged
+          if [ -z "$SHA" ] || [ "$SHA" != "$(git rev-parse -q --verify 'HEAD^2')" ]; then
+            echo "::error::release/$VERSION was not merged with a merge commit, or has no successful Publish run for its last commit."
+            exit 1
+          fi
+          gh run download "$RUN_ID" --name npm-packages --dir "$RUNNER_TEMP/packages"
+          git checkout -q "$SHA"
+          npx git-cliff --unreleased --tag "v$VERSION" --strip header -o "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --target "$SHA" --title "Release $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/packages/*
