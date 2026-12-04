@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/release-it@21/schema/release-it.json",
+  "git": {
+    "tagName": "v${version}",
+    "tagMatch": "v[0-9]*.[0-9]*.[0-9]*",
+    "commitMessage": "chore(release): v${version}"
+  },
+  "npm": {
+    "publish": false
+  },
+  "hooks": {
+    "after:bump": "npm run build && npx git-cliff --unreleased --tag v${version} --prepend CHANGELOG.md"
+  },
+  "github": {
+    "release": true,
+    "releaseName": "Release ${version}",
+    "releaseNotes": "npx git-cliff --unreleased --tag v${version} --strip header -o - && echo && echo 'Full changelog: https://github.com/gander-mcp/osm-overpass-mcp/blob/v${version}/CHANGELOG.md'"
+  }
+}

@@ -1,0 +1,69 @@
+import { describe, it } from "node:test";
+import { expect } from "expect";
+import { DEFAULT_ENDPOINT, loadConfig } from "../src/config.ts";
+
+describe("loadConfig", () => {
+  it("applies defaults when no env vars are set", () => {
+    const cfg = loadConfig({});
+    expect(cfg.endpoint).toBe(DEFAULT_ENDPOINT);
+    expect(cfg.endpoint).toBe("https://overpass-api.de/api/interpreter");
+    expect(cfg.userAgent).toContain("osm-overpass-mcp/");
+    expect(cfg.timeoutMs).toBe(30_000);
+    expect(cfg.maxRetries).toBe(3);
+    expect(cfg.http).toEqual({ host: "127.0.0.1", port: 3000, path: "/mcp" });
+  });
+
+  it("honors an endpoint override", () => {
+    const cfg = loadConfig({
+      OVERPASS_ENDPOINT: "https://overpass.kumi.systems/api/interpreter",
+    });
+    expect(cfg.endpoint).toBe("https://overpass.kumi.systems/api/interpreter");
+  });
+
+  it("honors user-agent, timeout, retries and http overrides", () => {
+    const cfg = loadConfig({
+      OVERPASS_USER_AGENT: "my-agent/9",
+      OVERPASS_TIMEOUT_MS: "5000",
+      OVERPASS_MAX_RETRIES: "0",
+      OVERPASS_MCP_HOST: "0.0.0.0",
+      OVERPASS_MCP_PORT: "8080",
+    });
+    expect(cfg.userAgent).toBe("my-agent/9");
+    expect(cfg.timeoutMs).toBe(5000);
+    expect(cfg.maxRetries).toBe(0);
+    expect(cfg.http.host).toBe("0.0.0.0");
+    expect(cfg.http.port).toBe(8080);
+  });
+
+  it("ignores a bare HOST env var so the default bind stays on loopback", () => {
+    const cfg = loadConfig({ HOST: "my-hostname.local" });
+    expect(cfg.http.host).toBe("127.0.0.1");
+  });
+
+  it("throws naming OVERPASS_TIMEOUT_MS when it is not a positive integer", () => {
+    expect(() => loadConfig({ OVERPASS_TIMEOUT_MS: "abc" })).toThrow(
+      "OVERPASS_TIMEOUT_MS",
+    );
+    expect(() => loadConfig({ OVERPASS_TIMEOUT_MS: "0" })).toThrow(
+      "OVERPASS_TIMEOUT_MS",
+    );
+    expect(() => loadConfig({ OVERPASS_TIMEOUT_MS: "-5" })).toThrow(
+      "OVERPASS_TIMEOUT_MS",
+    );
+  });
+
+  it("throws naming OVERPASS_MAX_RETRIES when it is not a non-negative integer", () => {
+    expect(() => loadConfig({ OVERPASS_MAX_RETRIES: "abc" })).toThrow(
+      "OVERPASS_MAX_RETRIES",
+    );
+    expect(() => loadConfig({ OVERPASS_MAX_RETRIES: "-1" })).toThrow(
+      "OVERPASS_MAX_RETRIES",
+    );
+  });
+
+  it("throws naming OVERPASS_MCP_PORT when it is not a valid port", () => {
+    expect(() => loadConfig({ OVERPASS_MCP_PORT: "not-a-port" })).toThrow(
+      "OVERPASS_MCP_PORT",
+    );
+  });
+});

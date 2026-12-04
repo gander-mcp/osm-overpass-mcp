@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "dev": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["--watch", "src/index.ts"]
+    },
+    "dist": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["./dist/index.js"]
+    }
+  }
+}

@@ -1,0 +1,113 @@
+name: Publish NPM
+
+# Started by release.yml for the tag it has just created (or by hand, from that tag).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "NPM package version to publish (e.g., 1.2.3)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    name: Code
+    uses: ./.github/workflows/code.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+
+  publish-npm:
+    name: Build, Attest and Stage
+    needs: code
+    runs-on: ubuntu-26.04
+    permissions:
+      id-token: write # npm Trusted Publishing, provenance and attestations
+      attestations: write # build provenance attestations
+      contents: write # upload release assets
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          disable-sudo: "true"
+          egress-policy: "audit"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      # npm >= 11.15.0 is required for staged publishing
+      - name: Install npm 11.19.1
+        run: npm install -g npm@11.19.1 # zizmor: ignore[adhoc-packages]
+
+      - name: Verify package.json version matches release version
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+          if [ "$PACKAGE_VERSION" != "$RELEASE_VERSION" ]; then
+            echo "::error::package.json is $PACKAGE_VERSION, workflow input is $RELEASE_VERSION. Run the Release workflow first."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build
+        run: npm run build
+
+      - name: Generate SBOM
+        run: npm sbom --sbom-format cyclonedx --omit dev > sbom.json
+
+      # The same build is published under a scoped and an unscoped name
+      - name: Create tarballs
+        run: |
+          npm pack --ignore-scripts
+          npm pkg set name=osm-overpass-mcp
+          npm pack --ignore-scripts
+
+      - name: Generate SLSA build provenance attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "*.tgz"
+
+      - name: Generate SLSA SBOM attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: "*.tgz"
+          sbom-path: sbom.json
+
+      # No NODE_AUTH_TOKEN: npm authenticates with OIDC (Trusted Publishers)
+      - name: Stage on npm with provenance
+        # Try both even if one fails, so a re-run can still stage the missing one
+        run: |
+          status=0
+          for tarball in ./*.tgz; do
+            npm stage publish "$tarball" --provenance --access public || status=1
+          done
+          exit "$status"
+
+      - name: Attach artifacts to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: gh release upload "v$RELEASE_VERSION" ./*.tgz sbom.json --clobber
+
+      - name: Summary
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          {
+            echo "## Staged @gander-mcp/osm-overpass-mcp and osm-overpass-mcp $RELEASE_VERSION"
+            echo ""
+            echo "Approve both with 2FA: \`npm stage list\`, then \`npm stage approve <stage-id>\`."
+          } >> "$GITHUB_STEP_SUMMARY"

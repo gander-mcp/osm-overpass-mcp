@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Semver bump level
+        type: choice
+        required: true
+        options:
+          - patch
+          - minor
+          - major
+
+jobs:
+  code:
+    name: Code
+    uses: ./.github/workflows/code.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+
+  release:
+    name: Build and Publish Release
+    needs: code
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+      actions: write # start publish-npm.yml
+    steps:
+      # audit mode only (logs egress, doesn't block)
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      # release-it pushes the version-bump commit and tag, so the checkout
+      # must keep its credentials. git-cliff needs full history + tags.
+      - name: Checkout # zizmor: ignore[artipacked]
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Install dependencies
+        run: npm ci
+      # Sanity check so a broken build fails before any version bump.
+      - name: Build and verify artifacts
+        run: |
+          npm run build
+          node --check dist/index.js
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: release-it
+        id: release-it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+        run: npx release-it "$BUMP" --ci
+
+      # A separate run, not workflow_call: npm Trusted Publishing matches the
+      # filename of the workflow that started the run.
+      - name: Publish to npm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          gh workflow run publish-npm.yml --ref "v$VERSION" -f version="$VERSION"
+          {
+            echo "## Release v$VERSION"
+            echo ""
+            echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
+            echo "- Publish NPM started; approve the staged package afterwards."
+          } >> "$GITHUB_STEP_SUMMARY"

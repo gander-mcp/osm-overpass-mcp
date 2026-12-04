@@ -1,0 +1,64 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors / IDE
+.vscode/
+.idea/
+*.swp
+
+# Logs
+*.log
+logs/
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+
+# Code coverage
+coverage/
+*.lcov
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Claude Code local state
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Note: if you want OpenSpec ignored too, add `openspec/` below.
+# If you don't want to ignore OpenSpec, since only `.claude/settings.local.json`
+# is ignored above (not all of `.claude/`), its skills/commands are tracked
+# as-is — no extra `git add -f` needed for `.claude/skills/openspec-*` or
+# `.claude/commands/opsx`.
+
+# Dependencies
+node_modules/
+vendor/
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Build output
+dist/
+build/
+out/
+*.egg-info/
+*.tgz
+
+# Misc
+*.tmp
+.cache/
+.eslintcache
+*.tsbuildinfo
+
+# ck-search (semantic code search index/config)
+.ck/
+.ckignore
+
+# Playwright MCP (local state)
+.playwright-mcp/
+
+# Local-only tooling, not part of the repository
+.claude/
+openspec/

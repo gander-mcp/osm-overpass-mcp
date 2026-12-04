@@ -1,0 +1,78 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API",
+  "osm3s": {
+    "timestamp_osm_base": "2026-08-30T00:00:00Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org."
+  },
+  "elements": [
+    {
+      "type": "node",
+      "id": 100,
+      "lat": 50.0611,
+      "lon": 19.937,
+      "tags": { "amenity": "bench", "name": "Ławka pod dębem" }
+    },
+    {
+      "type": "node",
+      "id": 101,
+      "lat": 50.0612,
+      "lon": 19.9372
+    },
+    {
+      "type": "way",
+      "id": 200,
+      "nodes": [201, 202, 203, 204, 201],
+      "tags": { "building": "yes", "name": "Kamienica" },
+      "geometry": [
+        { "lat": 50.062, "lon": 19.938 },
+        { "lat": 50.062, "lon": 19.9384 },
+        { "lat": 50.0623, "lon": 19.9384 },
+        { "lat": 50.0623, "lon": 19.938 },
+        { "lat": 50.062, "lon": 19.938 }
+      ]
+    },
+    {
+      "type": "way",
+      "id": 210,
+      "nodes": [211, 212, 213],
+      "tags": { "highway": "footway", "surface": "paving_stones" },
+      "geometry": [
+        { "lat": 50.063, "lon": 19.939 },
+        { "lat": 50.0632, "lon": 19.9393 },
+        { "lat": 50.0634, "lon": 19.9399 }
+      ]
+    },
+    {
+      "type": "relation",
+      "id": 300,
+      "tags": { "type": "multipolygon", "landuse": "forest", "name": "Lasek" },
+      "members": [
+        {
+          "type": "way",
+          "ref": 301,
+          "role": "outer",
+          "geometry": [
+            { "lat": 50.064, "lon": 19.94 },
+            { "lat": 50.064, "lon": 19.941 },
+            { "lat": 50.0646, "lon": 19.941 },
+            { "lat": 50.0646, "lon": 19.94 },
+            { "lat": 50.064, "lon": 19.94 }
+          ]
+        },
+        {
+          "type": "way",
+          "ref": 302,
+          "role": "inner",
+          "geometry": [
+            { "lat": 50.0642, "lon": 19.9403 },
+            { "lat": 50.0642, "lon": 19.9406 },
+            { "lat": 50.0644, "lon": 19.9406 },
+            { "lat": 50.0644, "lon": 19.9403 },
+            { "lat": 50.0642, "lon": 19.9403 }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "name": "@gander-mcp/osm-overpass-mcp",
+  "version": "0.0.0",
+  "description": "MCP server for querying OpenStreetMap data through the Overpass API",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "openstreetmap",
+    "osm",
+    "overpass",
+    "geojson"
+  ],
+  "author": {
+    "name": "Adam Gąsowski",
+    "url": "https://github.com/gander"
+  },
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gander-mcp/osm-overpass-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/gander-mcp/osm-overpass-mcp/issues"
+  },
+  "homepage": "https://github.com/gander-mcp/osm-overpass-mcp#readme",
+  "type": "module",
+  "bin": {
+    "osm-overpass-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "node --watch src/index.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.ts\"",
+    "test:smoke": "node --test tests/smoke/overpass-query.smoke.ts",
+    "lint": "biome check .",
+    "fix": "biome check --write .",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "prepare": "lefthook install",
+    "test:inspector": "npx @modelcontextprotocol/inspector --config inspector.json",
+    "inspector": "npx @modelcontextprotocol/inspector",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "26.6.11",
+    "expect": "30.5.2",
+    "git-cliff": "2.14.2",
+    "lefthook": "2.2.4",
+    "release-it": "21.1.3",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/hono": "2.0.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "hono": "4.13.23",
+    "osm2geojson-lite": "3.0.0",
+    "zod": "4.6.7"
+  },
+  "allowScripts": {
+    "lefthook": false
+  }
+}

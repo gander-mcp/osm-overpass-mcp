@@ -1,0 +1,252 @@
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
+import { text } from "node:stream/consumers";
+import {
+  after as afterAll,
+  before as beforeAll,
+  describe,
+  it,
+} from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import {
+  getDefaultEnvironment,
+  StdioClientTransport,
+} from "@modelcontextprotocol/client/stdio";
+import { expect } from "expect";
+import fixture from "./fixtures/overpass-response.json" with { type: "json" };
+
+const BUNDLE = "dist/index.js";
+
+beforeAll(async () => {
+  // Build with the real publish script and run it under Node, as `npx` does.
+  execFileSync("npm", ["run", "build"]);
+});
+
+async function listen(server: ReturnType<typeof createServer>) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return (server.address() as AddressInfo).port;
+}
+
+async function freePort(): Promise<number> {
+  const srv = createServer();
+  const port = await listen(srv);
+  srv.close();
+  return port;
+}
+
+describe("stdio transport", () => {
+  it("completes the handshake and lists overpass_query over a spawned stdio process", async () => {
+    const transport = new StdioClientTransport({
+      command: "node",
+      args: [BUNDLE, "--transport", "stdio"],
+      stderr: "pipe",
+    });
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(transport);
+    try {
+      // A successful initialize + tools/list over stdio proves stdout carries
+      // only newline-delimited JSON-RPC frames: any stray byte on stdout breaks
+      // the transport's parser and this call throws.
+      const { tools } = await client.listTools();
+      const tool = tools.find((t) => t.name === "overpass_query");
+      expect(tool).toBeDefined();
+      expect(tool?.description).toBeTruthy();
+      expect(tool?.inputSchema).toMatchObject({ type: "object" });
+      expect(JSON.stringify(tool?.inputSchema)).toContain("query");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("writes its startup log to stderr, not stdout", async () => {
+    const proc = spawn("node", [BUNDLE, "--transport", "stdio"]);
+    const output = Promise.all([text(proc.stdout), text(proc.stderr)]);
+    await sleep(500);
+    proc.kill();
+    const [stdout, stderr] = await output;
+    expect(stderr).toContain("serving over stdio");
+    expect(stdout).toBe("");
+  });
+});
+
+describe("overpass_query tool call over stdio", () => {
+  interface StubCtx {
+    requests: Array<{ method: string; body: string }>;
+  }
+  type Content = Array<{ type: string; text?: string }>;
+
+  // Drive `overpass_query` through a spawned stdio server whose Overpass
+  // endpoint is redirected (via OVERPASS_ENDPOINT) at a local fake that
+  // replays `respond`. Proves the whole path end to end without touching the
+  // public API.
+  async function withStub(
+    respond: () => Response,
+    env: Record<string, string>,
+    body: (client: Client, ctx: StubCtx) => Promise<void>,
+  ): Promise<void> {
+    const ctx: StubCtx = { requests: [] };
+    const stub = createServer(async (req: IncomingMessage, res) => {
+      ctx.requests.push({ method: req.method ?? "", body: await text(req) });
+      const reply = respond();
+      res.writeHead(reply.status, Object.fromEntries(reply.headers));
+      res.end(await reply.text());
+    });
+    const endpoint = `http://127.0.0.1:${await listen(stub)}/api/interpreter`;
+    const client = new Client({ name: "test", version: "0" });
+    const transport = new StdioClientTransport({
+      command: "node",
+      args: [BUNDLE, "--transport", "stdio"],
+      env: { ...getDefaultEnvironment(), OVERPASS_ENDPOINT: endpoint, ...env },
+      stderr: "pipe",
+    });
+    await client.connect(transport);
+    try {
+      await body(client, ctx);
+    } finally {
+      await client.close();
+      stub.closeAllConnections();
+      stub.close();
+    }
+  }
+
+  const json = (payload: unknown) =>
+    new Response(JSON.stringify(payload), {
+      headers: { "Content-Type": "application/json" },
+    });
+
+  it("returns the raw Overpass body for a successful call", async () => {
+    await withStub(
+      () => json(fixture),
+      {},
+      async (client, ctx) => {
+        const res = await client.callTool({
+          name: "overpass_query",
+          arguments: { query: "node(1);out;" },
+        });
+        expect(res.isError).toBeFalsy();
+        const first = (res.content as Content)[0];
+        expect(first?.type).toBe("text");
+        expect(first?.text).toBe(JSON.stringify(fixture));
+        expect(ctx.requests).toHaveLength(1);
+        expect(ctx.requests[0]?.method).toBe("POST");
+        expect(ctx.requests[0]?.body).toContain("data=");
+      },
+    );
+  });
+
+  it("converts to a GeoJSON FeatureCollection when format is geojson", async () => {
+    await withStub(
+      () => json(fixture),
+      {},
+      async (client) => {
+        const res = await client.callTool({
+          name: "overpass_query",
+          arguments: { query: "node(1);out;", format: "geojson" },
+        });
+        expect(res.isError).toBeFalsy();
+        const parsed = JSON.parse((res.content as Content)[0]?.text ?? "");
+        expect(parsed.type).toBe("FeatureCollection");
+        expect(parsed.features.length).toBeGreaterThan(0);
+      },
+    );
+  });
+
+  it("returns an error result for an empty query without hitting the endpoint", async () => {
+    await withStub(
+      () => json(fixture),
+      {},
+      async (client, ctx) => {
+        const res = await client.callTool({
+          name: "overpass_query",
+          arguments: { query: "" },
+        });
+        expect(res.isError).toBe(true);
+        expect((res.content as Content)[0]?.text).toMatch(/non-empty/i);
+        expect(ctx.requests).toHaveLength(0);
+      },
+    );
+  });
+
+  it("returns an error result when Overpass rate-limits until retries are exhausted", async () => {
+    await withStub(
+      () =>
+        new Response("slow down", {
+          status: 429,
+          headers: { "Retry-After": "0" },
+        }),
+      { OVERPASS_MAX_RETRIES: "1" },
+      async (client, ctx) => {
+        const res = await client.callTool({
+          name: "overpass_query",
+          arguments: { query: "node(1);out;" },
+        });
+        expect(res.isError).toBe(true);
+        expect((res.content as Content)[0]?.text).toContain("rate_limited");
+        expect(ctx.requests).toHaveLength(2);
+      },
+    );
+  });
+});
+
+describe("transport selection", () => {
+  it("exits non-zero and names the valid transports for an unknown --transport", async () => {
+    const proc = spawn("node", [BUNDLE, "--transport", "carrier-pigeon"]);
+    const [stderr, [exitCode]] = await Promise.all([
+      text(proc.stderr),
+      once(proc, "close"),
+    ]);
+    expect(exitCode).not.toBe(0);
+    expect(stderr).toContain("carrier-pigeon");
+    expect(stderr).toContain("stdio");
+    expect(stderr).toContain("http");
+  });
+});
+
+describe("streamable http transport", () => {
+  let proc: ReturnType<typeof spawn>;
+  let url: URL;
+
+  beforeAll(async () => {
+    const port = await freePort();
+    url = new URL(`http://127.0.0.1:${port}/mcp`);
+    proc = spawn("node", [BUNDLE, "--transport", "http"], {
+      env: {
+        ...process.env,
+        OVERPASS_MCP_HOST: "127.0.0.1",
+        OVERPASS_MCP_PORT: String(port),
+      },
+      stdio: "ignore",
+    });
+    for (let i = 0; i < 50; i++) {
+      try {
+        await fetch(url, { method: "POST" });
+        return;
+      } catch {
+        await sleep(100);
+      }
+    }
+    throw new Error("http server did not start");
+  });
+
+  afterAll(() => {
+    proc?.kill();
+  });
+
+  it("lists the overpass_query tool over Streamable HTTP on loopback", async () => {
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(url));
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.map((t) => t.name)).toContain("overpass_query");
+    } finally {
+      await client.close();
+    }
+  });
+});

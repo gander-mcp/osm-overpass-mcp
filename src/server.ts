@@ -1,0 +1,25 @@
+import { McpServer } from "@modelcontextprotocol/server";
+import type { Config } from "./config.ts";
+import {
+  handleOverpassQuery,
+  inputShape,
+  TOOL_DESCRIPTION,
+  TOOL_NAME,
+} from "./tool.ts";
+import { version } from "./version.ts";
+
+/** Build an MCP server exposing the `overpass_query` tool, bound to `config`. */
+export function createServer(config: Config): McpServer {
+  const server = new McpServer(
+    { name: "osm-overpass-mcp", version },
+    { capabilities: { tools: {} } },
+  );
+
+  server.registerTool(
+    TOOL_NAME,
+    { description: TOOL_DESCRIPTION, inputSchema: inputShape },
+    async (args) => handleOverpassQuery(args, { config }),
+  );
+
+  return server;
+}

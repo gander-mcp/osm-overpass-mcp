@@ -1,0 +1,18 @@
+# Dev-hook config. Mirrors the checks in .github/workflows/code.yml so they
+# fail locally before push instead of in Actions. `npm install` wires it up
+# via the `prepare` script.
+
+pre-commit:
+  parallel: true
+  commands:
+    biome:
+      glob: "*.{ts,tsx,js,jsx,json,jsonc}"
+      run: npx biome check --write --no-errors-on-unmatched {staged_files}
+      stage_fixed: true
+    typecheck:
+      run: npm run typecheck
+
+pre-push:
+  commands:
+    test:
+      run: npm run test
