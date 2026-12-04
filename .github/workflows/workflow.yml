@@ -1,4 +1,5 @@
 name: Workflow
+# Manual run: Actions tab, or `gh workflow run workflow.yml`.
 
 on:
   push:

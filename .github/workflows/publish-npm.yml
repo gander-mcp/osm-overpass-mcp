@@ -1,4 +1,5 @@
 name: Publish NPM
+# Manual run: Actions tab, or `gh workflow run publish-npm.yml`.
 
 # Started by release.yml for the tag it has just created (or by hand, from that tag).
 on:

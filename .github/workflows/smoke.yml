@@ -1,4 +1,5 @@
 name: Live Smoke
+# Manual run: Actions tab, or `gh workflow run smoke.yml`.
 
 # Hits the real public Overpass API. Runs on a schedule and on demand only -
 # never on pull_request - so public-endpoint flakiness cannot block merges.
