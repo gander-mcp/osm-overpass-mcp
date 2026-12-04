@@ -1,6 +1,6 @@
 {
   "name": "@gander-mcp/osm-overpass-mcp",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "MCP server for querying OpenStreetMap data through the Overpass API",
   "keywords": [
     "mcp",
