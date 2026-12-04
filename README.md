@@ -104,7 +104,8 @@ also runs daily (and on demand) via the non-blocking `Live Smoke` workflow.
    (Trusted Publishing, no token) under both names,
    `@gander-mcp/osm-overpass-mcp` and `osm-overpass-mcp`.
 3. When it is green, merge the PR with a **merge commit**. `Tag Release` then
-   tags `vX.Y.Z` and creates the GitHub Release with the staged files.
+   tags `vX.Y.Z` and creates the GitHub Release with the `osm-overpass-mcp` tarball
+   and SBOM.
 4. Approve both packages with 2FA: `npm stage list`,
    `npm stage approve <stage-id>`. Do this only after the merge.
 

@@ -64,4 +64,5 @@ jobs:
           git checkout -q "$SHA"
           npx git-cliff --unreleased --tag "v$VERSION" --strip header -o "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --target "$SHA" --title "Release $VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/packages/*
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            "$RUNNER_TEMP"/packages/osm-overpass-mcp-*.tgz "$RUNNER_TEMP"/packages/sbom.json
