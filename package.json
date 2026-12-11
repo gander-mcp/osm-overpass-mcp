@@ -57,14 +57,14 @@
     "@types/node": "26.6.11",
     "expect": "30.5.2",
     "git-cliff": "2.14.2",
-    "lefthook": "2.3.1",
+    "lefthook": "2.3.2",
     "typescript": "7.0.2"
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@modelcontextprotocol/hono": "2.0.2",
     "@modelcontextprotocol/server": "2.4.0",
-    "hono": "4.13.23",
+    "hono": "4.13.24",
     "osm2geojson-lite": "3.0.0",
     "zod": "4.6.7"
   },
