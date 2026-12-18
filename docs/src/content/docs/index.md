@@ -38,6 +38,18 @@ Other MCP clients that read an `mcpServers` block take the same entry.
 If the file already has `mcpServers`, add only the `overpass` entry inside it.
 [HTTP transport and other options](/osm-overpass-mcp/usage.html).
 
+### Public server
+
+No installation needed. Connector URL:
+`https://osm-overpass-mcp.gander.tools/mcp` (tool: `overpass_query`).
+
+```sh
+claude mcp add --transport http overpass https://osm-overpass-mcp.gander.tools/mcp
+```
+
+It has no authentication and no availability guarantee. Your queries pass through
+this server, so do not put private data in them.
+
 ## Ask, and the query runs
 
 You ask:
