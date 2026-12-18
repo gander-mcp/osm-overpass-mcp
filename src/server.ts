@@ -18,7 +18,8 @@ export function createServer(config: Config): McpServer {
   server.registerTool(
     TOOL_NAME,
     { description: TOOL_DESCRIPTION, inputSchema: inputShape },
-    async (args) => handleOverpassQuery(args, { config }),
+    async (args, ctx) =>
+      handleOverpassQuery(args, { config, signal: ctx.mcpReq.signal }),
   );
 
   return server;

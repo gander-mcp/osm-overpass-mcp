@@ -57,7 +57,7 @@ describe("stdio transport", () => {
       const { tools } = await client.listTools();
       const tool = tools.find((t) => t.name === "overpass_query");
       expect(tool).toBeDefined();
-      expect(tool?.description).toBeTruthy();
+      expect(tool?.description).toContain("[out:json]");
       expect(tool?.inputSchema).toMatchObject({ type: "object" });
       expect(JSON.stringify(tool?.inputSchema)).toContain("query");
     } finally {
@@ -68,7 +68,7 @@ describe("stdio transport", () => {
   it("writes its startup log to stderr, not stdout", async () => {
     const proc = spawn("node", [BUNDLE, "--transport", "stdio"]);
     const output = Promise.all([text(proc.stdout), text(proc.stderr)]);
-    await sleep(500);
+    await once(proc.stderr, "data");
     proc.kill();
     const [stdout, stderr] = await output;
     expect(stderr).toContain("serving over stdio");
@@ -141,14 +141,14 @@ describe("overpass_query tool call over stdio", () => {
     );
   });
 
-  it("converts to a GeoJSON FeatureCollection when format is geojson", async () => {
+  it("converts to a GeoJSON FeatureCollection when geojson is true", async () => {
     await withStub(
       () => json(fixture),
       {},
       async (client) => {
         const res = await client.callTool({
           name: "overpass_query",
-          arguments: { query: "node(1);out;", format: "geojson" },
+          arguments: { query: "node(1);out;", geojson: true },
         });
         expect(res.isError).toBeFalsy();
         const parsed = JSON.parse((res.content as Content)[0]?.text ?? "");
@@ -170,6 +170,29 @@ describe("overpass_query tool call over stdio", () => {
         expect(res.isError).toBe(true);
         expect((res.content as Content)[0]?.text).toMatch(/non-empty/i);
         expect(ctx.requests).toHaveLength(0);
+      },
+    );
+  });
+
+  it("stops retrying when the client cancels the call", async () => {
+    await withStub(
+      () =>
+        new Response("slow down", {
+          status: 429,
+          headers: { "Retry-After": "1" },
+        }),
+      {},
+      async (client, ctx) => {
+        const controller = new AbortController();
+        const call = client.callTool(
+          { name: "overpass_query", arguments: { query: "node(1);out;" } },
+          { signal: controller.signal },
+        );
+        while (ctx.requests.length === 0) await sleep(10);
+        controller.abort();
+        await expect(call).rejects.toThrow();
+        await sleep(1500);
+        expect(ctx.requests).toHaveLength(1);
       },
     );
   });
@@ -196,6 +219,16 @@ describe("overpass_query tool call over stdio", () => {
 });
 
 describe("transport selection", () => {
+  for (const args of [["--transport=carrier-pigeon"], ["--trasport", "http"]]) {
+    it(`exits non-zero for ${args.join(" ")}`, async () => {
+      // A regression would start stdio, which exits 0 once stdin closes.
+      const proc = spawn("node", [BUNDLE, ...args]);
+      proc.stdin.end();
+      const [exitCode] = await once(proc, "close");
+      expect(exitCode).toBe(1);
+    });
+  }
+
   it("exits non-zero and names the valid transports for an unknown --transport", async () => {
     const proc = spawn("node", [BUNDLE, "--transport", "carrier-pigeon"]);
     const [stderr, [exitCode]] = await Promise.all([

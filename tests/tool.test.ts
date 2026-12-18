@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "expect";
 import type { Config } from "../src/config.ts";
 import type { RunQueryResult } from "../src/overpass.ts";
-import { handleOverpassQuery } from "../src/tool.ts";
+import { handleOverpassQuery, MAX_RESULT_CHARS } from "../src/tool.ts";
 import fixture from "./fixtures/overpass-response.json" with { type: "json" };
 
 const config: Config = {
@@ -45,9 +45,18 @@ describe("handleOverpassQuery", () => {
     expect(res.content[0]?.text).toBe("<osm/>");
   });
 
-  it("returns a FeatureCollection when format is geojson", async () => {
+  it("refuses a result over the size limit", async () => {
     const res = await handleOverpassQuery(
-      { query: "node(1);out;", format: "geojson" },
+      { query: "node(1);out;" },
+      { config, runQuery: okBody("x".repeat(MAX_RESULT_CHARS + 1)) },
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toMatch(/too large/i);
+  });
+
+  it("returns a FeatureCollection when geojson is true", async () => {
+    const res = await handleOverpassQuery(
+      { query: "node(1);out;", geojson: true },
       { config, runQuery: okBody(JSON.stringify(fixture)) },
     );
     expect(res.isError).toBeUndefined();
@@ -58,11 +67,44 @@ describe("handleOverpassQuery", () => {
 
   it("returns an error result with the raw body when geojson conversion fails", async () => {
     const res = await handleOverpassQuery(
-      { query: "node(1);out;", format: "geojson" },
+      { query: "node(1);out;", geojson: true },
       { config, runQuery: okBody("<osm>not json</osm>") },
     );
     expect(res.isError).toBe(true);
     expect(res.content[0]?.text).toContain("<osm>not json</osm>");
+  });
+
+  it("fails geojson on a runtime error remark, keeping the raw body", async () => {
+    const body = JSON.stringify({
+      ...fixture,
+      remark: "runtime error: Query ran out of memory",
+    });
+    const res = await handleOverpassQuery(
+      { query: "node(1);out;", geojson: true },
+      { config, runQuery: okBody(body) },
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toContain("conversion failed: runtime error");
+    expect(res.content[0]?.text).toContain(body);
+  });
+
+  it("converts geojson when the remark is not a runtime error", async () => {
+    const body = JSON.stringify({ ...fixture, remark: "runtime remark: ok" });
+    const res = await handleOverpassQuery(
+      { query: "node(1);out;", geojson: true },
+      { config, runQuery: okBody(body) },
+    );
+    expect(res.isError).toBeUndefined();
+  });
+
+  it("returns a raw response with a runtime error remark unmodified", async () => {
+    const body = '{"elements":[],"remark":"runtime error: out of memory"}';
+    const res = await handleOverpassQuery(
+      { query: "node(1);out;" },
+      { config, runQuery: okBody(body) },
+    );
+    expect(res.isError).toBeUndefined();
+    expect(res.content[0]?.text).toBe(body);
   });
 
   it("maps a client error from runQuery to an error result", async () => {
