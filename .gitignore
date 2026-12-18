@@ -68,3 +68,4 @@ openspec/
 
 # Astro cache
 .astro/
+/.impeccable/
