@@ -1,4 +1,6 @@
-# Testing
+---
+title: Testing
+---
 
 `npm run test:local` and the MCP Inspector run against a local Overpass from
 `compose.yaml`. Commands for the mocked tests are in
@@ -10,7 +12,8 @@
 over Streamable HTTP. For other data see [other regions](#other-regions).
 
 ```sh
-npm ci                                  # the mcp container uses this node_modules
+# the mcp container uses this node_modules
+npm ci
 docker compose up -d
 docker compose logs -f overpass
 ```
@@ -97,8 +100,10 @@ volumes:
 ```sh
 npm ci
 docker compose up -d overpass
-npm run build            # only for the `dist` server
-npm run test:inspector   # opens the Inspector in the browser
+# only for the `dist` server
+npm run build
+# opens the Inspector in the browser
+npm run test:inspector
 ```
 
 Connect `dev` (runs from source) or `dist` (runs the build). The message that
@@ -107,13 +112,19 @@ the server list cannot be edited is expected with `--config`.
 - **Tools** → `overpass_query`: paste a query, set `geojson`, run it. For Monaco:
 
   ```
-  [out:json][timeout:25];nwr[amenity=pharmacy](43.72,7.40,43.76,7.45);out center;
+  [out:json][timeout:25];
+  nwr[amenity=pharmacy]
+  (43.72,7.40,43.76,7.45);
+  out center;
   ```
 
   With `geojson` set to `true` the query needs geometry:
 
   ```
-  [out:json][timeout:25];way[building](43.730,7.415,43.745,7.430);out geom 5;
+  [out:json][timeout:25];
+  way[building]
+  (43.730,7.415,43.745,7.430);
+  out geom 5;
   ```
 
 - **Prompts**: get a prompt and copy its second message, the query, into the tool.

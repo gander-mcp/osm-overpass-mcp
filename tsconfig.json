@@ -1,4 +1,6 @@
 {
+  // docs/ is a separate package with its own dependencies.
+  "exclude": ["node_modules", "dist", "docs"],
   "compilerOptions": {
     // Environment setup & latest features
     "lib": ["ESNext"],

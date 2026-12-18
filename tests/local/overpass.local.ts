@@ -1,5 +1,5 @@
 // Tests against the local Overpass instance from compose.yaml (Mazovia extract).
-// Run by hand with `npm run test:local`; see docs/testing.md.
+// Run by hand with `npm run test:local`; see docs/src/content/docs/testing.md.
 // Data updates live, so assert properties, not exact counts or element IDs.
 import {
   after as afterAll,

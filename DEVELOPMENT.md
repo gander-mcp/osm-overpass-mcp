@@ -3,6 +3,8 @@
 ```sh
 npm ci                 # also installs the lefthook git hooks
 npm run dev            # run from source with --watch
+npm --prefix docs ci   # once, the documentation site has its own dependencies
+npm run dev:docs       # preview it at http://localhost:4321/osm-overpass-mcp/
 npm test               # unit + integration tests, mocked, no network
 npm run check          # typecheck + lint + test
 npm run fix            # Biome autofixes + formatting
@@ -19,13 +21,15 @@ manual, non-blocking `Live Smoke` workflow.
 `npm audit` blocks the `Code` workflow. Set the repository variable
 `ENFORCE_AUDIT` to `0` to only report advisories.
 
-The documentation site is `docs/`, served by GitHub Pages (Settings → Pages →
-Deploy from a branch, `main`, `/docs`).
+The documentation site is an Astro Starlight project in `docs/`, with pages in
+`docs/src/content/docs/`. The `Docs` workflow builds it on pull requests and
+publishes it to GitHub Pages from `main`; `npm audit` there also blocks at high.
+The repository needs Settings → Pages → Source: **GitHub Actions**.
 
 ## Testing against a real Overpass
 
 The local Overpass containers, other map extracts and the MCP Inspector are
-described in [docs/testing.md](docs/testing.md).
+described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md).
 
 ## Releasing
 
