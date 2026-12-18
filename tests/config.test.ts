@@ -8,7 +8,7 @@ describe("loadConfig", () => {
     expect(cfg.endpoint).toBe(DEFAULT_ENDPOINT);
     expect(cfg.endpoint).toBe("https://overpass-api.de/api/interpreter");
     expect(cfg.userAgent).toContain("osm-overpass-mcp/");
-    expect(cfg.timeoutMs).toBe(30_000);
+    expect(cfg.timeoutMs).toBe(90_000);
     expect(cfg.maxRetries).toBe(3);
     expect(cfg.http).toEqual({ host: "127.0.0.1", port: 3000, path: "/mcp" });
   });
@@ -58,6 +58,15 @@ describe("loadConfig", () => {
     );
     expect(() => loadConfig({ OVERPASS_MAX_RETRIES: "-1" })).toThrow(
       "OVERPASS_MAX_RETRIES",
+    );
+  });
+
+  it("rejects numbers above what timers and ports accept", () => {
+    expect(() => loadConfig({ OVERPASS_TIMEOUT_MS: "5000000000" })).toThrow(
+      "OVERPASS_TIMEOUT_MS",
+    );
+    expect(() => loadConfig({ OVERPASS_MCP_PORT: "65536" })).toThrow(
+      "OVERPASS_MCP_PORT",
     );
   });
 
