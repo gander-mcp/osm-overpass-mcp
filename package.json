@@ -23,7 +23,7 @@
   "bugs": {
     "url": "https://github.com/gander-mcp/osm-overpass-mcp/issues"
   },
-  "homepage": "https://github.com/gander-mcp/osm-overpass-mcp#readme",
+  "homepage": "https://gander-mcp.github.io/osm-overpass-mcp/",
   "type": "module",
   "bin": {
     "osm-overpass-mcp": "dist/index.js"
