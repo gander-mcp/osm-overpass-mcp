@@ -65,6 +65,27 @@ describe("stdio transport", () => {
     }
   });
 
+  it("lists the example prompts and returns their text", async () => {
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(
+      new StdioClientTransport({
+        command: "node",
+        args: [BUNDLE],
+        stderr: "pipe",
+      }),
+    );
+    try {
+      const { prompts } = await client.listPrompts();
+      expect(prompts.length).toBeGreaterThan(0);
+      for (const { name } of prompts) {
+        const { messages } = await client.getPrompt({ name });
+        expect(JSON.stringify(messages)).toContain("overpass_query");
+      }
+    } finally {
+      await client.close();
+    }
+  });
+
   it("writes its startup log to stderr, not stdout", async () => {
     const proc = spawn("node", [BUNDLE, "--transport", "stdio"]);
     const output = Promise.all([text(proc.stdout), text(proc.stderr)]);
