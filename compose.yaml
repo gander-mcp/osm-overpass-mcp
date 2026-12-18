@@ -19,7 +19,7 @@ services:
 
   # MCP server run from source over Streamable HTTP; needs `npm ci` on the host.
   mcp:
-    image: node:26-alpine
+    image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
     user: node
     working_dir: /app
     command: ["node", "src/index.ts", "--transport", "http"]
