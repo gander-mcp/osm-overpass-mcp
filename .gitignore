@@ -65,3 +65,6 @@ out/
 # Local-only tooling, not part of the repository
 .claude/
 openspec/
+
+# Astro cache
+.astro/

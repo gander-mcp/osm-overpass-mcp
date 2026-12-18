@@ -1,4 +1,6 @@
-# OSM Overpass MCP
+---
+title: Usage
+---
 
 An [MCP](https://modelcontextprotocol.io) server that lets an LLM client run
 OpenStreetMap [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API)

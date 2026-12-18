@@ -40,6 +40,7 @@
   },
   "scripts": {
     "dev": "node --watch src/index.ts",
+    "dev:docs": "npm --prefix docs run dev",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"tests/*.test.ts\"",
