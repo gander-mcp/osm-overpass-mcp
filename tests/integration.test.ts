@@ -41,6 +41,18 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+async function waitForHttp(url: URL): Promise<void> {
+  for (let i = 0; i < 50; i++) {
+    try {
+      await fetch(url, { method: "POST" });
+      return;
+    } catch {
+      await sleep(100);
+    }
+  }
+  throw new Error("http server did not start");
+}
+
 describe("stdio transport", () => {
   it("completes the handshake and lists overpass_query over a spawned stdio process", async () => {
     const transport = new StdioClientTransport({
@@ -264,16 +276,23 @@ describe("transport selection", () => {
 });
 
 describe("allowed hosts on a non-loopback bind", () => {
-  it("rejects other Host and Origin names", async () => {
+  // Spawn the HTTP server on 0.0.0.0 and report the status for given headers.
+  async function withHttpServer(
+    allowedHosts: string,
+    body: (
+      status: (headers: Record<string, string>) => Promise<number>,
+      port: number,
+    ) => Promise<void>,
+  ): Promise<void> {
     const port = await freePort();
     const proc = spawn("node", [BUNDLE, "--transport", "http"], {
       env: {
         ...process.env,
         OVERPASS_MCP_HOST: "0.0.0.0",
         OVERPASS_MCP_PORT: String(port),
-        OVERPASS_MCP_ALLOWED_HOSTS: "localhost, 127.0.0.1",
+        OVERPASS_MCP_ALLOWED_HOSTS: allowedHosts,
       },
-      stdio: ["ignore", "ignore", "pipe"],
+      stdio: "ignore",
     });
     // `fetch` cannot set `Host`, so use `node:http`.
     const status = (headers: Record<string, string>) =>
@@ -286,13 +305,35 @@ describe("allowed hosts on a non-loopback bind", () => {
           .end();
       });
     try {
-      await once(proc.stderr, "data");
-      expect(await status({ Host: "evil.example" })).toBe(403);
-      expect(await status({ Origin: "http://evil.example" })).toBe(403);
-      expect(await status({ Host: `localhost:${port}` })).not.toBe(403);
+      await waitForHttp(new URL(`http://127.0.0.1:${port}/mcp`));
+      await body(status, port);
     } finally {
       proc.kill();
     }
+  }
+
+  it("rejects other Host and Origin names", async () => {
+    await withHttpServer("localhost, 127.0.0.1", async (status, port) => {
+      expect(await status({ Host: "evil.example" })).toBe(403);
+      expect(await status({ Origin: "http://evil.example" })).toBe(403);
+      expect(await status({ Host: `localhost:${port}` })).not.toBe(403);
+    });
+  });
+
+  it("accepts only loopback names when no list is set", async () => {
+    await withHttpServer("", async (status, port) => {
+      expect(await status({ Host: "evil.example" })).toBe(403);
+      expect(await status({ Origin: "http://evil.example" })).toBe(403);
+      expect(await status({ Host: `localhost:${port}` })).not.toBe(403);
+    });
+  });
+
+  it("serves a listed public name in place of the loopback ones", async () => {
+    await withHttpServer("mcp.example.com", async (status, port) => {
+      // 415: past Host validation, stopped at the missing Content-Type.
+      expect(await status({ Host: "mcp.example.com" })).toBe(415);
+      expect(await status({ Host: `localhost:${port}` })).toBe(403);
+    });
   });
 });
 
@@ -311,15 +352,7 @@ describe("streamable http transport", () => {
       },
       stdio: "ignore",
     });
-    for (let i = 0; i < 50; i++) {
-      try {
-        await fetch(url, { method: "POST" });
-        return;
-      } catch {
-        await sleep(100);
-      }
-    }
-    throw new Error("http server did not start");
+    await waitForHttp(url);
   });
 
   afterAll(() => {

@@ -19,7 +19,7 @@ export interface Config {
     host: string;
     port: number;
     path: string;
-    /** Accepted `Host`/`Origin` hostnames; unset keeps the SDK's loopback default. */
+    /** Accepted `Host`/`Origin` hostnames; unset means the loopback names only. */
     allowedHosts?: string[];
   };
 }

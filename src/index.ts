@@ -2,7 +2,10 @@
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
 import { createMcpHonoApp } from "@modelcontextprotocol/hono";
-import { createMcpHandler } from "@modelcontextprotocol/server";
+import {
+  createMcpHandler,
+  localhostAllowedHostnames,
+} from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadConfig } from "./config.ts";
 import { createServer } from "./server.ts";
@@ -39,10 +42,12 @@ function main() {
 
   const { host, port, path, allowedHosts } = config.http;
   const handler = createMcpHandler(() => createServer(config));
+  // Always pass a list: the SDK validates nothing on a non-loopback bind otherwise.
+  const allowed = allowedHosts ?? localhostAllowedHostnames();
   const app = createMcpHonoApp({
     host,
-    allowedHosts,
-    allowedOrigins: allowedHosts,
+    allowedHosts: allowed,
+    allowedOrigins: allowed,
   });
   app.all(path, (c) => handler.fetch(c.req.raw));
   serve({ fetch: app.fetch, hostname: host, port });
