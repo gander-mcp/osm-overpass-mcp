@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
 import { createMcpHonoApp } from "@modelcontextprotocol/hono";
 import { createMcpHandler } from "@modelcontextprotocol/server";
@@ -9,13 +10,20 @@ import { createServer } from "./server.ts";
 const TRANSPORTS = ["stdio", "http"] as const;
 type Transport = (typeof TRANSPORTS)[number];
 
-function parseTransport(argv: string[]): Transport {
-  const idx = argv.indexOf("--transport");
-  const value = idx >= 0 ? argv[idx + 1] : "stdio";
-  if (value === "stdio" || value === "http") return value;
-  console.error(
-    `Unknown --transport ${JSON.stringify(value ?? "")}; valid choices: ${TRANSPORTS.join(", ")}`,
-  );
+function parseTransport(args: string[]): Transport {
+  let problem: string;
+  try {
+    // Strict: unknown flags and stray arguments throw.
+    const { transport } = parseArgs({
+      args,
+      options: { transport: { type: "string", default: "stdio" } },
+    }).values;
+    if (transport === "stdio" || transport === "http") return transport;
+    problem = `Unknown --transport ${JSON.stringify(transport)}`;
+  } catch (err) {
+    problem = (err as Error).message;
+  }
+  console.error(`${problem}; valid transports: ${TRANSPORTS.join(", ")}`);
   process.exit(1);
 }
 
