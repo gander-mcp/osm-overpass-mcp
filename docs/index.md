@@ -104,6 +104,7 @@ Environment variables, set in the `env` block of the MCP client configuration.
 | `OVERPASS_MAX_RETRIES` | `3` | Retries on HTTP 429, 502 or 504 |
 | `OVERPASS_MCP_HOST` | `127.0.0.1` | HTTP transport bind address |
 | `OVERPASS_MCP_PORT` | `3000` | HTTP transport port |
+| `OVERPASS_MCP_ALLOWED_HOSTS` | unset | Comma-separated hostnames accepted in `Host` and `Origin`; set it when binding beyond loopback |
 
 The default endpoint is a shared public service. It may queue or reject requests
 (429, 502, 504, or 406 for a `User-Agent` it does not accept). If that keeps

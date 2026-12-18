@@ -15,7 +15,13 @@ export interface Config {
   userAgent: string;
   timeoutMs: number;
   maxRetries: number;
-  http: { host: string; port: number; path: string };
+  http: {
+    host: string;
+    port: number;
+    path: string;
+    /** Accepted `Host`/`Origin` hostnames; unset keeps the SDK's loopback default. */
+    allowedHosts?: string[];
+  };
 }
 
 type Env = Record<string, string | undefined>;
@@ -63,6 +69,11 @@ export function loadConfig(env: Env = process.env): Config {
       host: env.OVERPASS_MCP_HOST || DEFAULT_HTTP.host,
       port: intFromEnv(env, "OVERPASS_MCP_PORT", DEFAULT_HTTP.port, 1, 65_535),
       path: DEFAULT_HTTP.path,
+      allowedHosts: env.OVERPASS_MCP_ALLOWED_HOSTS
+        ? env.OVERPASS_MCP_ALLOWED_HOSTS.split(",")
+            .map((name) => name.trim())
+            .filter(Boolean)
+        : undefined,
     },
   };
 }

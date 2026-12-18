@@ -28,8 +28,8 @@ curl -d 'data=[out:json];nwr[amenity=pharmacy](52.225,21.000,52.240,21.025);out 
 - The MCP server is at `http://127.0.0.1:3000/mcp` (`overpass` in `.mcp.json`).
   After a code change run `docker compose restart mcp`.
 - `test:local` and `test:inspector` need only `docker compose up -d overpass`.
-- The `mcp` service warns about DNS rebinding protection. Its port is published
-  on loopback only; stop it when not testing.
+- The `mcp` service accepts only `localhost` and `127.0.0.1` as `Host` and
+  `Origin` (`OVERPASS_MCP_ALLOWED_HOSTS`).
 - `docker compose stop` keeps the database, `docker compose down -v` deletes it.
 
 ### Smallest database

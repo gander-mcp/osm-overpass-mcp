@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
 import {
@@ -260,6 +260,39 @@ describe("transport selection", () => {
     expect(stderr).toContain("carrier-pigeon");
     expect(stderr).toContain("stdio");
     expect(stderr).toContain("http");
+  });
+});
+
+describe("allowed hosts on a non-loopback bind", () => {
+  it("rejects other Host and Origin names", async () => {
+    const port = await freePort();
+    const proc = spawn("node", [BUNDLE, "--transport", "http"], {
+      env: {
+        ...process.env,
+        OVERPASS_MCP_HOST: "0.0.0.0",
+        OVERPASS_MCP_PORT: String(port),
+        OVERPASS_MCP_ALLOWED_HOSTS: "localhost, 127.0.0.1",
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    // `fetch` cannot set `Host`, so use `node:http`.
+    const status = (headers: Record<string, string>) =>
+      new Promise<number>((resolve, reject) => {
+        request({ port, path: "/mcp", method: "POST", headers }, (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        })
+          .on("error", reject)
+          .end();
+      });
+    try {
+      await once(proc.stderr, "data");
+      expect(await status({ Host: "evil.example" })).toBe(403);
+      expect(await status({ Origin: "http://evil.example" })).toBe(403);
+      expect(await status({ Host: `localhost:${port}` })).not.toBe(403);
+    } finally {
+      proc.kill();
+    }
   });
 });
 

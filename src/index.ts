@@ -37,9 +37,13 @@ function main() {
     return;
   }
 
-  const { host, port, path } = config.http;
+  const { host, port, path, allowedHosts } = config.http;
   const handler = createMcpHandler(() => createServer(config));
-  const app = createMcpHonoApp({ host });
+  const app = createMcpHonoApp({
+    host,
+    allowedHosts,
+    allowedOrigins: allowedHosts,
+  });
   app.all(path, (c) => handler.fetch(c.req.raw));
   serve({ fetch: app.fetch, hostname: host, port });
   console.error(
