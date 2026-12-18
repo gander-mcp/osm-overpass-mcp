@@ -10,7 +10,7 @@ import {
 const baseOpts: RunQueryOptions = {
   endpoint: "https://overpass.example/api/interpreter",
   userAgent: "test-agent/1",
-  timeoutMs: 1000,
+  timeoutMs: 60_000,
   maxRetries: 2,
 };
 
@@ -42,6 +42,41 @@ describe("runQuery", () => {
       new Response("<osm/>", { status: 200 })) as unknown as typeof fetch;
     const res = await runQuery("node(1);out;", { ...baseOpts, fetchImpl });
     expect(res).toEqual({ ok: true, body: "<osm/>" });
+  });
+
+  it("fails an HTML error page with HTTP 200 without retrying", async () => {
+    const page = `<?xml version="1.0" encoding="UTF-8"?>
+<html><head><title>OSM3S Response</title></head><body>
+<p><strong style="color:#FF0000">Error</strong>: runtime error: open64: 0 Success /osm3s_osm_base Dispatcher_Client::request_read_and_idx::duplicate_query </p>
+</body></html>`;
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return new Response(page, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const res = await runQuery("node(1);out;", { ...baseOpts, fetchImpl });
+
+    expect(calls).toBe(1);
+    expect(res).toMatchObject({ ok: false, kind: "overpass_error", raw: page });
+  });
+
+  it("passes an XML result carrying a remark through", async () => {
+    const body = "<osm><remark> runtime error: out of memory </remark></osm>";
+    const fetchImpl = (async () =>
+      new Response(body, { status: 200 })) as unknown as typeof fetch;
+    const res = await runQuery("node(1);out;", { ...baseOpts, fetchImpl });
+    expect(res).toEqual({ ok: true, body });
+  });
+
+  it("passes JSON whose tags quote an error page through", async () => {
+    const body = JSON.stringify({
+      note: "<title>OSM3S Response</title> >Error</strong>:",
+    });
+    const fetchImpl = (async () =>
+      new Response(body, { status: 200 })) as unknown as typeof fetch;
+    const res = await runQuery("node(1);out;", { ...baseOpts, fetchImpl });
+    expect(res).toEqual({ ok: true, body });
   });
 
   it("POSTs the query url-encoded in `data` with the User-Agent header", async () => {
@@ -147,7 +182,7 @@ describe("runQuery", () => {
     expect(res.ok).toBe(false);
     if (res.ok) throw new Error("unreachable");
     expect(res.kind).toBe("rate_limited");
-    expect(res.message).toContain("retries exhausted");
+    expect(res.message).toContain("gave up after 3 attempt(s)");
   });
 
   it("retries on HTTP 504 (server too busy) then succeeds", async () => {
@@ -191,10 +226,120 @@ describe("runQuery", () => {
     expect(res.ok).toBe(false);
     if (res.ok) throw new Error("unreachable");
     expect(res.kind).toBe("rate_limited");
-    expect(res.message).toContain("retries exhausted");
+    expect(res.message).toContain("gave up after 3 attempt(s)");
   });
 
-  it("treats a timeout as a retryable attempt and reports it when exhausted", async () => {
+  it("retries HTTP 502 with exponential backoff", async () => {
+    const slept: number[] = [];
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return calls <= 3
+        ? new Response("at capacity", { status: 502 })
+        : new Response("<osm/>", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const res = await runQuery("node(1);out;", {
+      ...baseOpts,
+      timeoutMs: 60_000,
+      maxRetries: 3,
+      fetchImpl,
+      sleep: async (ms) => {
+        slept.push(ms);
+      },
+    });
+
+    expect(res).toEqual({ ok: true, body: "<osm/>" });
+    expect(slept).toEqual([2000, 4000, 8000]);
+  });
+
+  it("honours Retry-After on HTTP 502", async () => {
+    const slept: number[] = [];
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return calls === 1
+        ? new Response("at capacity", {
+            status: 502,
+            headers: { "Retry-After": "7" },
+          })
+        : new Response("ok", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await runQuery("node(1);out;", {
+      ...baseOpts,
+      timeoutMs: 60_000,
+      fetchImpl,
+      sleep: async (ms) => {
+        slept.push(ms);
+      },
+    });
+
+    expect(slept).toEqual([7000]);
+  });
+
+  it("does not retry HTTP 406", async () => {
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return new Response("not acceptable", { status: 406 });
+    }) as unknown as typeof fetch;
+
+    const res = await runQuery("node(1);out;", { ...baseOpts, fetchImpl });
+
+    expect(calls).toBe(1);
+    expect(res).toMatchObject({ ok: false, kind: "http_error" });
+  });
+
+  it("stops retrying once the next wait would exceed the total budget", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return new Response("server too busy", { status: 504 });
+    }) as unknown as typeof fetch;
+
+    const res = await runQuery("node(1);out;", {
+      ...baseOpts,
+      timeoutMs: 55_000,
+      maxRetries: 3,
+      fetchImpl,
+      sleep: async (ms) => {
+        t.mock.timers.tick(ms);
+      },
+    });
+
+    // 30s wait fits once; a second one would end past 55s.
+    expect(calls).toBe(2);
+    expect(res).toMatchObject({ ok: false, kind: "rate_limited" });
+  });
+
+  it("gives each retry only the time left in the budget", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    const timeout = t.mock.method(AbortSignal, "timeout");
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      return calls === 1
+        ? new Response("at capacity", { status: 502 })
+        : new Response("ok", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await runQuery("node(1);out;", {
+      ...baseOpts,
+      timeoutMs: 10_000,
+      fetchImpl,
+      sleep: async (ms) => {
+        t.mock.timers.tick(ms);
+      },
+    });
+
+    expect(timeout.mock.calls.map((c) => c.arguments[0])).toEqual([
+      10_000, 8_000,
+    ]);
+  });
+
+  it("does not retry a timeout: the time budget is spent", async () => {
     let calls = 0;
     const fetchImpl = (async () => {
       calls++;
@@ -203,12 +348,10 @@ describe("runQuery", () => {
 
     const res = await runQuery("node(1);out;", {
       ...baseOpts,
-      maxRetries: 1,
       fetchImpl,
-      sleep: async () => {},
     });
 
-    expect(calls).toBe(2);
+    expect(calls).toBe(1);
     expect(res.ok).toBe(false);
     if (res.ok) throw new Error("unreachable");
     expect(res.kind).toBe("timeout");
@@ -223,5 +366,38 @@ describe("runQuery", () => {
     expect(res.ok).toBe(false);
     if (res.ok) throw new Error("unreachable");
     expect(res.kind).toBe("network");
+  });
+
+  it("names the cause of a network failure", async () => {
+    const fetchImpl = (async () => {
+      throw new TypeError("fetch failed", {
+        cause: { code: "ECONNREFUSED" },
+      });
+    }) as unknown as typeof fetch;
+
+    const res = await runQuery("node(1);out;", { ...baseOpts, fetchImpl });
+    expect(res).toMatchObject({ message: "fetch failed: ECONNREFUSED" });
+  });
+
+  it("stops a backoff wait when the caller cancels", async () => {
+    const controller = new AbortController();
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls++;
+      setImmediate(() => controller.abort());
+      return new Response("slow down", {
+        status: 429,
+        headers: { "Retry-After": "30" },
+      });
+    }) as unknown as typeof fetch;
+
+    const res = await runQuery("node(1);out;", {
+      ...baseOpts,
+      fetchImpl,
+      signal: controller.signal,
+    });
+
+    expect(calls).toBe(1);
+    expect(res).toMatchObject({ ok: false, kind: "cancelled" });
   });
 });

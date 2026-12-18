@@ -3,10 +3,14 @@ import type { Config } from "./config.ts";
 import { GeoJsonConversionError, toGeoJson } from "./geojson.ts";
 import { runQuery as realRunQuery } from "./overpass.ts";
 
+// shortcut: fixed cap, make it configurable if a client needs larger results.
+export const MAX_RESULT_CHARS = 200_000;
+
 export const TOOL_NAME = "overpass_query";
 export const TOOL_DESCRIPTION =
   "Run an Overpass QL query against the OpenStreetMap Overpass API and return the result. " +
-  "Set format to 'geojson' to get a GeoJSON FeatureCollection instead of the raw Overpass response.";
+  "Set geojson to true to get a GeoJSON FeatureCollection instead of the raw Overpass response; " +
+  "geojson requires [out:json] in the query and geometry in the output (e.g. 'out geom;').";
 
 /** Raw zod shape passed to `registerTool` (the SDK wraps it in `z.object()`). */
 export const inputShape = {
@@ -15,17 +19,13 @@ export const inputShape = {
     .describe(
       "The Overpass QL query to execute (the full query text, e.g. 'node[amenity=pharmacy](50.0,19.9,50.1,20.0);out;').",
     ),
-  format: z
-    .enum(["raw", "geojson"])
-    .default("raw")
+  geojson: z
+    .boolean()
+    .default(false)
     .describe(
-      "'raw' (default) returns the Overpass response verbatim; 'geojson' converts it to a GeoJSON FeatureCollection.",
+      "false (default) returns the Overpass response verbatim; true converts it to a GeoJSON FeatureCollection and requires [out:json] in the query.",
     ),
 };
-
-export const inputSchema = z.object(inputShape);
-
-export type OverpassToolInput = z.infer<typeof inputSchema>;
 
 export interface TextResult {
   /** Index signature so this is assignable to the SDK's `CallToolResult`. */
@@ -37,6 +37,7 @@ export interface TextResult {
 export interface ToolDeps {
   config: Config;
   runQuery?: typeof realRunQuery;
+  signal?: AbortSignal;
 }
 
 const text = (body: string, isError = false): TextResult => ({
@@ -44,9 +45,17 @@ const text = (body: string, isError = false): TextResult => ({
   ...(isError ? { isError: true } : {}),
 });
 
+const result = (body: string): TextResult =>
+  body.length > MAX_RESULT_CHARS
+    ? text(
+        `Result too large (${body.length} characters, limit ${MAX_RESULT_CHARS}). Narrow the query or limit the output, e.g. 'out 100;'.`,
+        true,
+      )
+    : text(body);
+
 /** Handler for the `overpass_query` tool. Pure over its deps so tests can inject a fake `runQuery`. */
 export async function handleOverpassQuery(
-  input: { query?: string; format?: "raw" | "geojson" },
+  input: { query?: string; geojson?: boolean },
   deps: ToolDeps,
 ): Promise<TextResult> {
   const query = input.query ?? "";
@@ -56,23 +65,29 @@ export async function handleOverpassQuery(
 
   const run = deps.runQuery ?? realRunQuery;
   const { endpoint, userAgent, timeoutMs, maxRetries } = deps.config;
-  const res = await run(query, { endpoint, userAgent, timeoutMs, maxRetries });
+  const res = await run(query, {
+    endpoint,
+    userAgent,
+    timeoutMs,
+    maxRetries,
+    signal: deps.signal,
+  });
 
   if (!res.ok) {
-    const detail = res.raw ? `\n\n${res.raw}` : "";
+    const detail = res.raw ? `\n\n${res.raw.slice(0, MAX_RESULT_CHARS)}` : "";
     return text(
       `Overpass request failed (${res.kind}): ${res.message}${detail}`,
       true,
     );
   }
 
-  if ((input.format ?? "raw") === "geojson") {
+  if (input.geojson) {
     try {
-      return text(JSON.stringify(toGeoJson(res.body)));
+      return result(JSON.stringify(toGeoJson(res.body)));
     } catch (err) {
       if (err instanceof GeoJsonConversionError) {
         return text(
-          `GeoJSON conversion failed: ${err.message}\n\nRaw Overpass response:\n${res.body}`,
+          `GeoJSON conversion failed: ${err.message}\n\nRaw Overpass response:\n${res.body.slice(0, MAX_RESULT_CHARS)}`,
           true,
         );
       }
@@ -80,5 +95,5 @@ export async function handleOverpassQuery(
     }
   }
 
-  return text(res.body);
+  return result(res.body);
 }

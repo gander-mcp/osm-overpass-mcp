@@ -1,14 +1,12 @@
 // Live smoke test: hits the real public Overpass API. Not part of `npm test`
 // (filename has no `.test`/`.spec`, so the runner skips it). Run explicitly with
-// `npm run test:smoke`, or via the scheduled `smoke.yml` workflow. Network
+// `npm run test:smoke`, or via the manual `smoke.yml` workflow. Network
 // required; failures here are non-blocking and usually mean the public endpoint
 // is down or slow, not a regression in this repo.
 //
-// The server already retries HTTP 504 ("server too busy") with backoff (see
-// RETRYABLE_STATUS in src/overpass.ts). OVERPASS_MAX_RETRIES is capped below
-// so a single worst case (one retry, DEFAULT_BACKOFF_MS backoff) still fits
-// within NETWORK_TIMEOUT_MS; if the endpoint is down for that whole window,
-// soft-fail below rather than flake the CI job.
+// The server retries a busy endpoint within its own total time budget
+// (OVERPASS_TIMEOUT_MS), which is shorter than NETWORK_TIMEOUT_MS. If the
+// endpoint stays unavailable, soft-fail below rather than flake the CI job.
 import { execFileSync } from "node:child_process";
 import { before as beforeAll, describe, it } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
@@ -19,10 +17,10 @@ import {
 import { expect } from "expect";
 
 const BUNDLE = "dist/index.js";
-const NETWORK_TIMEOUT_MS = 90_000;
+const NETWORK_TIMEOUT_MS = 120_000;
 
 function isRetryableOverpassFailure(text: string): boolean {
-  return /Overpass request failed \(rate_limited\)/.test(text);
+  return /Overpass request failed \((rate_limited|timeout)\)/.test(text);
 }
 
 beforeAll(async () => {
@@ -40,16 +38,21 @@ describe("live Overpass smoke", () => {
         command: "node",
         args: [BUNDLE, "--transport", "stdio"],
         stderr: "pipe",
-        env: { ...getDefaultEnvironment(), OVERPASS_MAX_RETRIES: "1" },
+        env: getDefaultEnvironment(),
       }),
     );
     try {
-      const res = await client.callTool({
-        name: "overpass_query",
-        arguments: {
-          query: "node[amenity=drinking_water](50.06,19.93,50.07,19.94);out 1;",
+      const res = await client.callTool(
+        {
+          name: "overpass_query",
+          arguments: {
+            query:
+              "node[amenity=drinking_water](50.06,19.93,50.07,19.94);out 1;",
+          },
         },
-      });
+        // The SDK's 60s default is shorter than the server's time budget.
+        { timeout: NETWORK_TIMEOUT_MS },
+      );
       const first = (res.content as Array<{ type: string; text?: string }>)[0];
       const text = first?.text ?? "";
       if (res.isError && isRetryableOverpassFailure(text)) {

@@ -54,5 +54,4 @@ jobs:
       - name: Quality (Biome)
         run: npx biome ci .
       - name: Compile
-        if: github.event_name != 'schedule'
         run: npm run build

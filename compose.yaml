@@ -1,0 +1,40 @@
+services:
+  overpass:
+    image: wiktorn/overpass-api:latest@sha256:83853869e182d425e40fb36d9bdb807eb343bb53af4fb419c0b790b0c1920846
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:12345:80"
+    environment:
+      OVERPASS_MODE: init
+      OVERPASS_META: "yes"
+      OVERPASS_PLANET_URL: https://download.geofabrik.de/europe/poland/mazowieckie-latest.osm.pbf
+      OVERPASS_DIFF_URL: https://download.geofabrik.de/europe/poland/mazowieckie-updates/
+      # Geofabrik ships .pbf, Overpass needs .osm.bz2
+      OVERPASS_PLANET_PREPROCESS: "mv /db/planet.osm.bz2 /db/planet.osm.pbf && osmium cat -o /db/planet.osm.bz2 /db/planet.osm.pbf && rm /db/planet.osm.pbf"
+      OVERPASS_RULES_LOAD: "10"
+      OVERPASS_UPDATE_SLEEP: "3600"
+      OVERPASS_STOP_AFTER_INIT: "false"
+    volumes:
+      - overpass-db:/db
+
+  # MCP server run from source over Streamable HTTP; needs `npm ci` on the host.
+  mcp:
+    image: node:26-alpine
+    user: node
+    working_dir: /app
+    command: ["node", "src/index.ts", "--transport", "http"]
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      OVERPASS_ENDPOINT: http://overpass/api/interpreter
+      # Listen on all container interfaces; the host port above stays on loopback.
+      OVERPASS_MCP_HOST: 0.0.0.0
+      # Rejects other Host and Origin names (DNS rebinding).
+      OVERPASS_MCP_ALLOWED_HOSTS: localhost,127.0.0.1
+    volumes:
+      - .:/app:ro
+    depends_on:
+      - overpass
+
+volumes:
+  overpass-db:

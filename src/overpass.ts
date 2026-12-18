@@ -1,23 +1,37 @@
+import { setTimeout as delayFor } from "node:timers/promises";
+
 export const DEFAULT_BACKOFF_MS = 30_000;
 
-/** Status codes that mean "back off and retry" per the Overpass usage policy, plus 504 (server too busy). */
-const RETRYABLE_STATUS = new Set([429, 406, 504]);
+/** First delay of the exponential backoff (doubles on each further attempt) for HTTP 502. */
+const BAD_GATEWAY_BACKOFF_MS = 2_000;
+
+/** Rate limit (429) and server at capacity (502, 504). Not 406: it rejects the client itself (e.g. its User-Agent). */
+const RETRYABLE_STATUS = new Set([429, 502, 504]);
 
 export interface RunQueryOptions {
   endpoint: string;
   userAgent: string;
+  /** Total time budget for the whole call: all attempts and backoff waits. */
   timeoutMs: number;
   /** Number of retries after the first attempt (total attempts = maxRetries + 1). */
   maxRetries: number;
+  /** Aborted when the caller gives up: stops the request and any backoff wait. */
+  signal?: AbortSignal;
   fetchImpl?: typeof fetch;
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 export type RunQueryResult =
   | { ok: true; body: string }
   | {
       ok: false;
-      kind: "rate_limited" | "timeout" | "http_error" | "network";
+      kind:
+        | "rate_limited"
+        | "timeout"
+        | "http_error"
+        | "network"
+        | "cancelled"
+        | "overpass_error";
       message: string;
       raw?: string;
     };
@@ -38,10 +52,12 @@ export function parseRetryAfter(
   return DEFAULT_BACKOFF_MS;
 }
 
-const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const realSleep = (ms: number, signal?: AbortSignal) =>
+  delayFor(ms, undefined, { signal });
 
 /**
- * Execute an Overpass QL query against `endpoint`, retrying on rate limits and timeouts.
+ * Execute an Overpass QL query against `endpoint`, retrying on rate limits and busy-server
+ * responses for as long as the `timeoutMs` budget allows.
  * Returns a discriminated result rather than throwing.
  */
 export async function runQuery(
@@ -51,13 +67,9 @@ export async function runQuery(
   const fetchImpl = opts.fetchImpl ?? fetch;
   const sleep = opts.sleep ?? realSleep;
   const totalAttempts = opts.maxRetries + 1;
-  let last: RunQueryResult = {
-    ok: false,
-    kind: "network",
-    message: "no attempt made",
-  };
+  const deadline = Date.now() + opts.timeoutMs;
 
-  for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetchImpl(opts.endpoint, {
         method: "POST",
@@ -66,50 +78,87 @@ export async function runQuery(
           "User-Agent": opts.userAgent,
         },
         body: new URLSearchParams({ data: ql }).toString(),
-        signal: AbortSignal.timeout(opts.timeoutMs),
+        signal: AbortSignal.any([
+          AbortSignal.timeout(Math.max(0, deadline - Date.now())),
+          ...(opts.signal ? [opts.signal] : []),
+        ]),
       });
       const body = await res.text();
 
-      if (res.ok) return { ok: true, body };
-
-      if (RETRYABLE_STATUS.has(res.status)) {
-        last = {
+      if (res.ok) {
+        if (!isErrorPage(body)) return { ok: true, body };
+        return {
           ok: false,
-          kind: "rate_limited",
-          message: `Overpass rejected the request (HTTP ${res.status}); retries exhausted after ${totalAttempts} attempt(s)`,
+          kind: "overpass_error",
+          message: `Overpass returned an error page with HTTP ${res.status}`,
           raw: body,
         };
-        if (attempt < totalAttempts) {
-          await sleep(parseRetryAfter(res.headers.get("Retry-After")));
-          continue;
-        }
-        return last;
       }
 
-      return {
-        ok: false,
-        kind: "http_error",
-        message: `Overpass returned HTTP ${res.status}`,
-        raw: body,
-      };
+      if (!RETRYABLE_STATUS.has(res.status)) {
+        return {
+          ok: false,
+          kind: "http_error",
+          message: `Overpass returned HTTP ${res.status}`,
+          raw: body,
+        };
+      }
+
+      const retryAfter = res.headers.get("Retry-After");
+      const delay =
+        res.status === 502 && !retryAfter
+          ? BAD_GATEWAY_BACKOFF_MS * 2 ** (attempt - 1)
+          : parseRetryAfter(retryAfter);
+      // Fail now rather than sleep into the deadline.
+      if (attempt >= totalAttempts || delay >= deadline - Date.now()) {
+        return {
+          ok: false,
+          kind: "rate_limited",
+          message: `Overpass rejected the request (HTTP ${res.status}); gave up after ${attempt} attempt(s)`,
+          raw: body,
+        };
+      }
+      await sleep(delay, opts.signal);
     } catch (err) {
+      if (opts.signal?.aborted) {
+        return {
+          ok: false,
+          kind: "cancelled",
+          message: "the caller cancelled the request",
+        };
+      }
       if (isTimeout(err)) {
-        last = {
+        return {
           ok: false,
           kind: "timeout",
-          message: `request timed out after ${opts.timeoutMs}ms`,
+          message: `no response within the ${opts.timeoutMs}ms time budget (${attempt} attempt(s))`,
         };
-        if (attempt < totalAttempts) continue;
-        return last;
       }
       return {
         ok: false,
         kind: "network",
-        message: err instanceof Error ? err.message : String(err),
+        message: describeError(err),
       };
     }
   }
-  return last;
+}
+
+/** `fetch` hides the reason (refused, DNS, TLS) in `cause`. */
+function describeError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const cause = err.cause as { message?: string; code?: string } | undefined;
+  const reason = cause?.message || cause?.code;
+  return reason ? `${err.message}: ${reason}` : err.message;
+}
+
+/** Overpass can report a failure as an HTML page with HTTP 200, e.g. `duplicate_query`. */
+function isErrorPage(body: string): boolean {
+  // The `<?xml` check keeps JSON and CSV results out: their tag values are user-editable.
+  return (
+    body.startsWith("<?xml") &&
+    body.includes("<title>OSM3S Response</title>") &&
+    body.includes(">Error</strong>:")
+  );
 }
 
 function isTimeout(err: unknown): boolean {

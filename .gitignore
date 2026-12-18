@@ -21,6 +21,9 @@ coverage/
 .env.local
 .env.*.local
 
+# Local Compose overrides
+compose.override.yaml
+
 # Claude Code local state
 .claude/settings.local.json
 CLAUDE.local.md

@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
 import {
@@ -57,9 +57,30 @@ describe("stdio transport", () => {
       const { tools } = await client.listTools();
       const tool = tools.find((t) => t.name === "overpass_query");
       expect(tool).toBeDefined();
-      expect(tool?.description).toBeTruthy();
+      expect(tool?.description).toContain("[out:json]");
       expect(tool?.inputSchema).toMatchObject({ type: "object" });
       expect(JSON.stringify(tool?.inputSchema)).toContain("query");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("lists the example prompts and returns their text", async () => {
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(
+      new StdioClientTransport({
+        command: "node",
+        args: [BUNDLE],
+        stderr: "pipe",
+      }),
+    );
+    try {
+      const { prompts } = await client.listPrompts();
+      expect(prompts.length).toBeGreaterThan(0);
+      for (const { name } of prompts) {
+        const { messages } = await client.getPrompt({ name });
+        expect(JSON.stringify(messages)).toContain("overpass_query");
+      }
     } finally {
       await client.close();
     }
@@ -68,7 +89,7 @@ describe("stdio transport", () => {
   it("writes its startup log to stderr, not stdout", async () => {
     const proc = spawn("node", [BUNDLE, "--transport", "stdio"]);
     const output = Promise.all([text(proc.stdout), text(proc.stderr)]);
-    await sleep(500);
+    await once(proc.stderr, "data");
     proc.kill();
     const [stdout, stderr] = await output;
     expect(stderr).toContain("serving over stdio");
@@ -141,14 +162,14 @@ describe("overpass_query tool call over stdio", () => {
     );
   });
 
-  it("converts to a GeoJSON FeatureCollection when format is geojson", async () => {
+  it("converts to a GeoJSON FeatureCollection when geojson is true", async () => {
     await withStub(
       () => json(fixture),
       {},
       async (client) => {
         const res = await client.callTool({
           name: "overpass_query",
-          arguments: { query: "node(1);out;", format: "geojson" },
+          arguments: { query: "node(1);out;", geojson: true },
         });
         expect(res.isError).toBeFalsy();
         const parsed = JSON.parse((res.content as Content)[0]?.text ?? "");
@@ -170,6 +191,29 @@ describe("overpass_query tool call over stdio", () => {
         expect(res.isError).toBe(true);
         expect((res.content as Content)[0]?.text).toMatch(/non-empty/i);
         expect(ctx.requests).toHaveLength(0);
+      },
+    );
+  });
+
+  it("stops retrying when the client cancels the call", async () => {
+    await withStub(
+      () =>
+        new Response("slow down", {
+          status: 429,
+          headers: { "Retry-After": "1" },
+        }),
+      {},
+      async (client, ctx) => {
+        const controller = new AbortController();
+        const call = client.callTool(
+          { name: "overpass_query", arguments: { query: "node(1);out;" } },
+          { signal: controller.signal },
+        );
+        while (ctx.requests.length === 0) await sleep(10);
+        controller.abort();
+        await expect(call).rejects.toThrow();
+        await sleep(1500);
+        expect(ctx.requests).toHaveLength(1);
       },
     );
   });
@@ -196,6 +240,16 @@ describe("overpass_query tool call over stdio", () => {
 });
 
 describe("transport selection", () => {
+  for (const args of [["--transport=carrier-pigeon"], ["--trasport", "http"]]) {
+    it(`exits non-zero for ${args.join(" ")}`, async () => {
+      // A regression would start stdio, which exits 0 once stdin closes.
+      const proc = spawn("node", [BUNDLE, ...args]);
+      proc.stdin.end();
+      const [exitCode] = await once(proc, "close");
+      expect(exitCode).toBe(1);
+    });
+  }
+
   it("exits non-zero and names the valid transports for an unknown --transport", async () => {
     const proc = spawn("node", [BUNDLE, "--transport", "carrier-pigeon"]);
     const [stderr, [exitCode]] = await Promise.all([
@@ -206,6 +260,39 @@ describe("transport selection", () => {
     expect(stderr).toContain("carrier-pigeon");
     expect(stderr).toContain("stdio");
     expect(stderr).toContain("http");
+  });
+});
+
+describe("allowed hosts on a non-loopback bind", () => {
+  it("rejects other Host and Origin names", async () => {
+    const port = await freePort();
+    const proc = spawn("node", [BUNDLE, "--transport", "http"], {
+      env: {
+        ...process.env,
+        OVERPASS_MCP_HOST: "0.0.0.0",
+        OVERPASS_MCP_PORT: String(port),
+        OVERPASS_MCP_ALLOWED_HOSTS: "localhost, 127.0.0.1",
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    // `fetch` cannot set `Host`, so use `node:http`.
+    const status = (headers: Record<string, string>) =>
+      new Promise<number>((resolve, reject) => {
+        request({ port, path: "/mcp", method: "POST", headers }, (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        })
+          .on("error", reject)
+          .end();
+      });
+    try {
+      await once(proc.stderr, "data");
+      expect(await status({ Host: "evil.example" })).toBe(403);
+      expect(await status({ Origin: "http://evil.example" })).toBe(403);
+      expect(await status({ Host: `localhost:${port}` })).not.toBe(403);
+    } finally {
+      proc.kill();
+    }
   });
 });
 

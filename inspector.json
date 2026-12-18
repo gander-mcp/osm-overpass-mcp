@@ -3,12 +3,18 @@
     "dev": {
       "type": "stdio",
       "command": "node",
-      "args": ["--watch", "src/index.ts"]
+      "args": ["--watch", "src/index.ts"],
+      "env": {
+        "OVERPASS_ENDPOINT": "http://localhost:12345/api/interpreter"
+      }
     },
     "dist": {
       "type": "stdio",
       "command": "node",
-      "args": ["./dist/index.js"]
+      "args": ["./dist/index.js"],
+      "env": {
+        "OVERPASS_ENDPOINT": "http://localhost:12345/api/interpreter"
+      }
     }
   }
 }
