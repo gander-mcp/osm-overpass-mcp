@@ -11,6 +11,22 @@ Add it to Claude Code (requires Node.js >= 26, or Bun: use `bunx --bun` instead 
 claude mcp add overpass -- npx -y @gander-mcp/osm-overpass-mcp
 ```
 
+To run it over HTTP in Docker, see
+[Behind a reverse proxy](https://gander-mcp.github.io/osm-overpass-mcp/usage.html#behind-a-reverse-proxy).
+The HTTP transport has no authentication.
+
 **[Documentation](https://gander-mcp.github.io/osm-overpass-mcp/)** ·
 [Development](https://github.com/gander-mcp/osm-overpass-mcp/blob/main/DEVELOPMENT.md) ·
 [AGPL-3.0-only](https://github.com/gander-mcp/osm-overpass-mcp/blob/main/LICENSE)
+
+## Public server
+
+No installation needed. Connector URL:
+`https://osm-overpass-mcp.gander.tools/mcp` (tool: `overpass_query`).
+
+```sh
+claude mcp add --transport http overpass https://osm-overpass-mcp.gander.tools/mcp
+```
+
+It has no authentication and no availability guarantee. Your queries pass through
+this server, so do not put private data in them.

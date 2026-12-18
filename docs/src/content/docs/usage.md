@@ -26,6 +26,18 @@ npx -y @gander-mcp/osm-overpass-mcp --transport http
 
 ## Connect to Claude
 
+### Public server
+
+No installation needed. Connector URL:
+`https://osm-overpass-mcp.gander.tools/mcp` (tool: `overpass_query`).
+
+```sh
+claude mcp add --transport http overpass https://osm-overpass-mcp.gander.tools/mcp
+```
+
+It has no authentication and no availability guarantee. Your queries pass through
+this server, so do not put private data in them.
+
 ### stdio
 
 Claude Code starts the server itself:
@@ -71,9 +83,8 @@ Or from JSON:
 claude mcp add-json overpass '{"type":"http","url":"http://127.0.0.1:3000/mcp"}'
 ```
 
-**The HTTP transport has no authentication.** To expose it beyond localhost, set
-`OVERPASS_MCP_HOST` and put it behind your own TLS reverse proxy and access
-control.
+**The HTTP transport has no authentication.** To expose it beyond localhost, see
+[Behind a reverse proxy](#behind-a-reverse-proxy).
 
 ## The `overpass_query` tool
 
@@ -106,7 +117,7 @@ Environment variables, set in the `env` block of the MCP client configuration.
 | `OVERPASS_MAX_RETRIES` | `3` | Retries on HTTP 429, 502 or 504 |
 | `OVERPASS_MCP_HOST` | `127.0.0.1` | HTTP transport bind address |
 | `OVERPASS_MCP_PORT` | `3000` | HTTP transport port |
-| `OVERPASS_MCP_ALLOWED_HOSTS` | unset | Comma-separated hostnames accepted in `Host` and `Origin`; set it when binding beyond loopback |
+| `OVERPASS_MCP_ALLOWED_HOSTS` | loopback names | Comma-separated hostnames accepted in `Host` and `Origin` |
 
 The default endpoint is a shared public service. It may queue or reject requests
 (429, 502, 504, or 406 for a `User-Agent` it does not accept). If that keeps
@@ -114,6 +125,125 @@ happening, use another instance:
 
 ```jsonc
 "env": { "OVERPASS_ENDPOINT": "https://overpass.example.org/api/interpreter" }
+```
+
+## Behind a reverse proxy
+
+The HTTP transport listens on `127.0.0.1:3000` and accepts only loopback names
+(`localhost`, `127.0.0.1`, `[::1]`). In a container, set two variables:
+
+- `OVERPASS_MCP_HOST=0.0.0.0`, so the proxy can reach the server.
+- `OVERPASS_MCP_ALLOWED_HOSTS`, the public names clients use.
+
+The list applies to both `Host` and `Origin`, on every bind address. Ports are
+ignored. It replaces the loopback names, so add `localhost` to it if a local
+health check needs it. A browser-based client on another domain needs that
+domain in the list too. Other names get `403`.
+
+**The server has no authentication.** Anyone who can reach the public name can
+use it, unless the proxy or tunnel restricts access.
+
+The examples serve `https://mcp.example.com/mcp`; replace the name with yours.
+
+### Traefik
+
+For a Traefik instance that already runs with the Docker provider. The entry
+point and certificate resolver names must match yours, and Traefik must share a
+network with the service.
+
+```yaml
+services:
+  osm-overpass-mcp:
+    image: node:26-slim
+    restart: unless-stopped
+    user: node
+    working_dir: /home/node
+    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp", "--transport", "http"]
+    environment:
+      NPM_CONFIG_CACHE: /tmp/.npm
+      OVERPASS_MCP_HOST: 0.0.0.0
+      OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.osm-overpass-mcp.rule: Host(`mcp.example.com`)
+      traefik.http.routers.osm-overpass-mcp.entrypoints: websecure
+      traefik.http.routers.osm-overpass-mcp.tls.certresolver: letsencrypt
+      traefik.http.services.osm-overpass-mcp.loadbalancer.server.port: "3000"
+```
+
+### DockFlare
+
+For a running [DockFlare](https://github.com/chrispybacon-dev/dockflare), which
+publishes the service through a Cloudflare Tunnel. The network is the one its
+`cloudflared` agent is on.
+
+```yaml
+services:
+  osm-overpass-mcp:
+    image: node:26-slim
+    restart: unless-stopped
+    user: node
+    working_dir: /home/node
+    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp", "--transport", "http"]
+    environment:
+      NPM_CONFIG_CACHE: /tmp/.npm
+      OVERPASS_MCP_HOST: 0.0.0.0
+      OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
+    networks:
+      - cloudflare-net
+    labels:
+      dockflare.enable: "true"
+      dockflare.hostname: mcp.example.com
+      dockflare.service: http://osm-overpass-mcp:3000
+
+networks:
+  cloudflare-net:
+    external: true
+```
+
+This is public. A [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/)
+policy can restrict it, but not every MCP client can complete an interactive
+login.
+
+### Caddy
+
+A complete stack. Point the DNS name at the host and open ports 80 and 443;
+Caddy gets the certificate itself.
+
+```yaml
+services:
+  osm-overpass-mcp:
+    image: node:26-slim
+    restart: unless-stopped
+    user: node
+    working_dir: /home/node
+    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp", "--transport", "http"]
+    environment:
+      NPM_CONFIG_CACHE: /tmp/.npm
+      OVERPASS_MCP_HOST: 0.0.0.0
+      OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy-data:/data
+
+configs:
+  caddyfile:
+    content: |
+      mcp.example.com {
+        reverse_proxy osm-overpass-mcp:3000
+      }
+
+volumes:
+  caddy-data:
 ```
 
 ## Limits and errors
