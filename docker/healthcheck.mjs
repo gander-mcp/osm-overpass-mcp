@@ -1,0 +1,17 @@
+import { get } from "node:http";
+
+const { OVERPASS_MCP_ALLOWED_HOSTS = "", OVERPASS_MCP_PORT } = process.env;
+// The server answers 403 to a Host it does not allow, so send an allowed one.
+const host =
+  OVERPASS_MCP_ALLOWED_HOSTS.split(",")
+    .map((name) => name.trim())
+    .find(Boolean) ?? "localhost";
+
+get(
+  {
+    host: "127.0.0.1",
+    port: OVERPASS_MCP_PORT || 3000,
+    headers: { host },
+  },
+  (res) => process.exit(res.statusCode === 200 ? 0 : 1),
+).on("error", () => process.exit(1));
