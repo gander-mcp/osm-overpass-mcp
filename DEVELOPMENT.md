@@ -22,6 +22,9 @@ manual, non-blocking `Live Smoke` workflow.
 `npm audit` blocks the `Code` workflow. Set the repository variable
 `ENFORCE_AUDIT` to `0` to only report advisories.
 
+The `Code` workflow and the `Docs` build also run `npm audit signatures` after
+`npm ci`. A missing or invalid registry signature or provenance fails the run.
+
 The documentation site is an Astro Starlight project in `docs/`, with pages in
 `docs/src/content/docs/`. The `Docs` workflow builds it on pull requests and
 publishes it to GitHub Pages from `main`; `npm audit` there also blocks at high.

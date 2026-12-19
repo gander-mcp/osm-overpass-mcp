@@ -35,6 +35,8 @@ jobs:
           package-manager-cache: false
       - name: Install dependencies
         run: npm ci
+      - name: Verify registry signatures and provenance
+        run: npm audit signatures
       - name: Test
         run: npm test
       - name: Typecheck
