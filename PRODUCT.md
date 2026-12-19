@@ -14,8 +14,9 @@ through an LLM client instead of writing and running every Overpass QL query by 
 ## Product Purpose
 
 An MCP server that lets an LLM client run Overpass API queries and get back the
-raw response or GeoJSON. The only visual surface is the documentation/landing
-page in `docs/`, served by GitHub Pages.
+raw response or GeoJSON. The visual surfaces are the documentation/landing page
+in `docs/`, served by GitHub Pages, the HTTP hello page, and the result map shown
+by MCP Apps clients.
 
 ## Positioning
 
