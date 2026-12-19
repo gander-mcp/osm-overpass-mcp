@@ -42,8 +42,9 @@ queue or reject requests.
 ## Evidence on Hand
 
 - `README.md`, `index.md`, `usage.md` and `testing.md` in `docs/src/content/docs/`, `CHANGELOG.md`.
-- Example prompts shipped with the server: `find-pharmacies`, `map-buildings`,
-  `count-restaurants`.
+- Example prompts: “Find pharmacies in central Warsaw and list their names and
+  addresses.”, “Show 20 buildings in central Warsaw as GeoJSON.” and “How many
+  restaurants are there in central Warsaw?”
 - No screenshots, logo, testimonials or usage figures. Do not invent them.
 
 ## Product Principles

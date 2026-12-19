@@ -85,7 +85,8 @@ On 2026-12-18 the public Overpass API returned 21 pharmacies for this query. Wit
 
 Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
 
-To run it in Claude Code, type `/mcp__overpass__find-pharmacies`.
+To try it in Claude Code, type: “Find pharmacies in central Warsaw and list their
+names and addresses.”
 
 ## Why this server
 

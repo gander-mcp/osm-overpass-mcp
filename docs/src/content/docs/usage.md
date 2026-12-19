@@ -105,8 +105,11 @@ an aborted query only looks short or empty.
 
 ## Example prompts
 
-`find-pharmacies`, `map-buildings` and `count-restaurants` ask the model to run a
-ready query for central Warsaw with `overpass_query`.
+Type, for example:
+
+- Find pharmacies in central Warsaw and list their names and addresses.
+- Show 20 buildings in central Warsaw as GeoJSON.
+- How many restaurants are there in central Warsaw?
 
 ## Configuration
 
