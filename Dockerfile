@@ -10,7 +10,11 @@ FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee8
 ENV NODE_ENV=production OVERPASS_MCP_HOST=0.0.0.0
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# Take Alpine's fixes, then drop npm: the server never runs it, and its own
+# dependencies show up in vulnerability scans.
+RUN apk upgrade --no-cache \
+  && npm ci --omit=dev --ignore-scripts && npm cache clean --force \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /app/dist ./dist
 COPY docker/healthcheck.mjs ./
 USER node
