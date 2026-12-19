@@ -154,15 +154,19 @@ The examples serve `https://mcp.example.com/mcp`; replace the name with yours.
 
 ### Docker image
 
-The repository has a `Dockerfile`; no image is published. The Traefik and nginx
-examples build it from a clone next to your `compose.yaml`:
+Each release publishes `ghcr.io/gander-mcp/osm-overpass-mcp` for `linux/amd64`,
+tagged with the version; `latest` is the newest release. The Traefik and nginx
+examples pin a version: to update, change it and run `docker compose up -d`.
+
+To check that an image was built by this repository's workflow:
 
 ```sh
-git clone https://github.com/gander-mcp/osm-overpass-mcp.git
-docker compose up -d --build
+gh attestation verify oci://ghcr.io/gander-mcp/osm-overpass-mcp:0.3.0 \
+  --repo gander-mcp/osm-overpass-mcp
 ```
 
-To update, run `git -C osm-overpass-mcp pull` and the second command again.
+To run unreleased code, build the image yourself from a clone:
+`docker build -t osm-overpass-mcp .`
 
 The image serves HTTP on port 3000 and already sets `OVERPASS_MCP_HOST=0.0.0.0`.
 Its health check requests `/` on `127.0.0.1` and does not contact Overpass, so:
@@ -170,7 +174,7 @@ Its health check requests `/` on `127.0.0.1` and does not contact Overpass, so:
 - If you set `OVERPASS_MCP_HOST` to one specific address, the container shows as
   unhealthy. Keep `0.0.0.0` or `::`.
 - For stdio there is no HTTP server to check:
-  `docker run -i --no-healthcheck <image> --transport stdio`.
+  `docker run -i --no-healthcheck ghcr.io/gander-mcp/osm-overpass-mcp --transport stdio`.
 
 ### Traefik
 
@@ -182,8 +186,7 @@ is healthy.
 ```yaml
 services:
   osm-overpass-mcp:
-    build: ./osm-overpass-mcp
-    image: osm-overpass-mcp
+    image: ghcr.io/gander-mcp/osm-overpass-mcp:0.3.0
     restart: unless-stopped
     environment:
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
@@ -285,8 +288,7 @@ config `$$` is Compose syntax for `$`.
 ```yaml
 services:
   osm-overpass-mcp:
-    build: ./osm-overpass-mcp
-    image: osm-overpass-mcp
+    image: ghcr.io/gander-mcp/osm-overpass-mcp:0.3.0
     restart: unless-stopped
     environment:
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
