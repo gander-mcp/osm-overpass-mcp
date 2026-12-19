@@ -83,8 +83,10 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
    attestation. A Trivy report goes to code scanning and does not block.
 
 To publish an image again, run `Docker` on its tag
-(`gh workflow run docker.yml --ref vX.Y.Z`). After the first push, make the
-package public in its GitHub settings.
+(`gh workflow run docker.yml --ref vX.Y.Z`). To build that tag with the workflow
+from a branch, run
+`gh workflow run docker.yml --ref <branch> -f version=X.Y.Z`. After the first
+push, make the package public in its GitHub settings.
 
 An approved npm version cannot be replaced. If the PR then cannot be merged
 unchanged, release the next patch.
@@ -97,3 +99,10 @@ Required setup: the repository setting "Allow GitHub Actions to create and
 approve pull requests", a public repository (provenance), and on npmjs.com a
 Trusted Publisher for both packages (GitHub Actions,
 `gander-mcp/osm-overpass-mcp`, `publish.yml`, staged publishing allowed).
+
+### Blocked outbound traffic
+
+The publishing jobs in `publish.yml` and `docker.yml` run harden-runner with
+`egress-policy: block`. If a run fails to reach a host, open the StepSecurity
+report linked in its log, check that the host is expected, and add `host:443` to
+`allowed-endpoints` of that job. Other jobs only record their traffic.
