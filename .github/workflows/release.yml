@@ -56,7 +56,10 @@ jobs:
           BRANCH="release/$VERSION"
           npx git-cliff --unreleased --tag "$TAG" --prepend CHANGELOG.md
           # The Docker examples pin the version they run.
-          sed -i -E "s#(osm-overpass-mcp)@[0-9]+\.[0-9]+\.[0-9]+#\1@$VERSION#g" docs/src/content/docs/usage.md
+          sed -i -E \
+            -e "s#(osm-overpass-mcp)@[0-9]+\.[0-9]+\.[0-9]+#\1@$VERSION#g" \
+            -e "s#(ghcr\.io/gander-mcp/osm-overpass-mcp):[0-9]+\.[0-9]+\.[0-9]+#\1:$VERSION#g" \
+            docs/src/content/docs/usage.md
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -65,8 +68,9 @@ jobs:
           git push -u origin "$BRANCH"
 
           gh pr create --base main --head "$BRANCH" --title "chore(release): $TAG" --body \
-          "Merge with a **merge commit**, only after the Publish run on this branch is green.
-          Then approve both staged packages: \`npm stage list\`, \`npm stage approve <stage-id>\`.
+          "When the Publish run on this branch is green, approve both staged packages:
+          \`npm stage list\`, \`npm stage approve <stage-id>\`. Then merge with a **merge commit**,
+          which also publishes the Docker image.
 
           After pushing a fix here, reject what is already staged and run Publish again."
 

@@ -1,7 +1,7 @@
 name: Tag Release
 
 # After a release PR is merged: tag the staged commit and create the GitHub
-# Release. Does nothing while package.json's version is already tagged.
+# Release, then publish the Docker image. Does nothing while package.json's version is already tagged.
 on:
   push:
     branches: [main]
@@ -22,6 +22,9 @@ jobs:
     permissions:
       contents: write # create the tag and the release
       actions: read # download the staged packages
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,3 +69,18 @@ jobs:
           gh release create "v$VERSION" --target "$SHA" --title "Release $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             "$RUNNER_TEMP"/packages/osm-overpass-mcp-*.tgz "$RUNNER_TEMP"/packages/sbom.json
+
+  # Called from here: a tag made with GITHUB_TOKEN starts no workflow.
+  docker:
+    name: Docker image
+    needs: tag-release
+    if: needs.tag-release.outputs.new
+    uses: ./.github/workflows/docker.yml # zizmor: ignore[self-repository]
+    with:
+      version: ${{ needs.tag-release.outputs.version }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      security-events: write

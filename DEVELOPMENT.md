@@ -39,12 +39,21 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
    that branch.
 2. `Publish` tests, builds and stages the package on npm with provenance, as
    `@gander-mcp/osm-overpass-mcp` and `osm-overpass-mcp`.
-3. When it is green, merge the PR with a **merge commit**. `Tag Release` tags
-   `vX.Y.Z` and creates the GitHub Release with a tarball and `sbom.json`.
-4. Only after the merge, approve both packages with 2FA: `npm stage list`,
+3. When it is green, approve both packages with 2FA: `npm stage list`,
    `npm stage approve <stage-id>`.
+4. Then merge the PR with a **merge commit**. `Tag Release` tags `vX.Y.Z`,
+   creates the GitHub Release with a tarball and `sbom.json`, and calls `Docker`,
+   which pushes `ghcr.io/gander-mcp/osm-overpass-mcp:X.Y.Z` with a provenance
+   attestation. A Trivy report goes to code scanning and does not block.
 
-After pushing a fix to the release branch, `npm stage reject` what is staged and
+To publish an image again, run `Docker` on its tag
+(`gh workflow run docker.yml --ref vX.Y.Z`). After the first push, make the
+package public in its GitHub settings.
+
+An approved npm version cannot be replaced. If the PR then cannot be merged
+unchanged, release the next patch.
+
+After pushing a fix to the release branch before approving, `npm stage reject` what is staged and
 run `Publish` on the branch again. To abandon a release, close the PR, delete the
 branch and reject the staged packages.
 

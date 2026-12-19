@@ -107,6 +107,6 @@ jobs:
           {
             echo "## Staged @gander-mcp/osm-overpass-mcp and osm-overpass-mcp $VERSION"
             echo ""
-            echo "1. Merge the release PR with a **merge commit**."
-            echo "2. Approve both with 2FA: \`npm stage list\`, then \`npm stage approve <stage-id>\`."
+            echo "1. Approve both with 2FA: \`npm stage list\`, then \`npm stage approve <stage-id>\`."
+            echo "2. Merge the release PR with a **merge commit**."
           } >> "$GITHUB_STEP_SUMMARY"
