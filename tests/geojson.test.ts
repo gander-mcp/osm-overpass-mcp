@@ -45,7 +45,39 @@ describe("toGeoJson", () => {
       /relation 3 has no geometry/,
     );
     expect(() => convert(relation(sub))).toThrow(/relation 3/);
-    expect(() => convert(relation(inline, sub))).not.toThrow();
+    const line = {
+      type: "way",
+      ref: 6,
+      geometry: [
+        { lat: 1, lon: 1 },
+        { lat: 2, lon: 2 },
+      ],
+    };
+    expect(() => convert(relation(line, sub))).not.toThrow();
+  });
+
+  it("rejects geometry clipped by a bounding box", () => {
+    const point = { lat: 1, lon: 1 };
+    for (const geometry of [
+      [null, null],
+      [null, point, point],
+    ]) {
+      expect(() => convert({ ...way, geometry })).toThrow(/way 2/);
+      expect(() =>
+        convert({
+          type: "relation",
+          id: 3,
+          members: [{ type: "way", ref: 2, geometry }],
+        }),
+      ).toThrow(/relation 3/);
+    }
+  });
+
+  it("rejects relations the converter reduces to their members", () => {
+    const members = [{ type: "node", ref: 7, lat: 1, lon: 1 }];
+    expect(() =>
+      convert({ type: "relation", id: 3, tags: { type: "site" }, members }),
+    ).toThrow(/relation 3 cannot be represented/);
   });
 
   it("accepts geometry given inline or through recursed members", () => {

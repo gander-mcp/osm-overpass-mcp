@@ -18,16 +18,19 @@ interface Element {
   id?: number;
   lat?: number;
   nodes?: number[];
-  geometry?: unknown;
+  /** `out geom(bbox)` puts `null` for every point outside the box. */
+  geometry?: unknown[];
   center?: unknown;
   bounds?: unknown;
   members?: Array<{
     type: string;
     ref: number;
     lat?: number;
-    geometry?: unknown;
+    geometry?: unknown[];
   }>;
 }
+
+const isWhole = (geometry: unknown[]) => geometry.every(Boolean);
 
 /** The converter silently drops elements it cannot place; find the first such one. */
 function findUnlocated(elements: Element[]): Element | undefined {
@@ -39,10 +42,12 @@ function findUnlocated(elements: Element[]): Element | undefined {
   for (const e of elements) {
     if (
       e.type === "way" &&
-      (e.geometry ||
-        e.center ||
-        // Every node: the converter would silently cut the way short.
-        (e.nodes?.length && e.nodes.every((id) => located.has(`node/${id}`))))
+      (e.center ||
+        // Every point: the converter would silently cut the way short.
+        (e.geometry
+          ? isWhole(e.geometry)
+          : e.nodes?.length &&
+            e.nodes.every((id) => located.has(`node/${id}`))))
     ) {
       located.add(key(e));
     }
@@ -59,8 +64,9 @@ function findUnlocated(elements: Element[]): Element | undefined {
         parts.every(
           (m) =>
             m.lat !== undefined ||
-            m.geometry ||
-            located.has(`${m.type}/${m.ref}`),
+            (m.geometry
+              ? isWhole(m.geometry)
+              : located.has(`${m.type}/${m.ref}`)),
         ))
     ) {
       located.add(key(e));
@@ -100,16 +106,31 @@ export function toGeoJson(rawBody: string): FeatureCollection {
     throw new GeoJsonConversionError(remark);
   }
 
-  const unlocated = findUnlocated((parsed as { elements: Element[] }).elements);
+  const { elements } = parsed as { elements: Element[] };
+  const unlocated = findUnlocated(elements);
   if (unlocated) {
     throw new GeoJsonConversionError(
-      `${unlocated.type} ${unlocated.id} has no geometry; end the query with \`out geom;\`, \`out center;\` or \`out;>;out skel;\``,
+      `${unlocated.type} ${unlocated.id} has no geometry; end the query with \`out geom;\` (no bounding box), \`out center;\` or \`out;>;out skel;\``,
     );
   }
 
-  return osm2geojson(parsed as Record<string, unknown>, {
+  const collection = osm2geojson(parsed as Record<string, unknown>, {
     completeFeature: true,
     renderTagged: true,
     excludeWay: false,
   }) as FeatureCollection;
+
+  // Some relation types (site, restriction) yield only their members.
+  const ids = new Set(
+    (collection.features as Array<{ id?: string }>).map((f) => f.id),
+  );
+  const dropped = elements.find(
+    (e) => e.type === "relation" && !ids.has(`relation/${e.id}`),
+  );
+  if (dropped) {
+    throw new GeoJsonConversionError(
+      `relation ${dropped.id} cannot be represented in GeoJSON; set geojson to false`,
+    );
+  }
+  return collection;
 }
