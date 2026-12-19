@@ -116,7 +116,7 @@ Environment variables, set in the `env` block of the MCP client configuration.
 | --- | --- | --- |
 | `OVERPASS_ENDPOINT` | `https://overpass-api.de/api/interpreter` | Full interpreter URL |
 | `OVERPASS_USER_AGENT` | `osm-overpass-mcp/<version> (+repository URL)` | `User-Agent` of every request |
-| `OVERPASS_TIMEOUT_MS` | `90000` | Time limit per tool call, retries included |
+| `OVERPASS_TIMEOUT_MS` | `55000` | Time limit per tool call, retries included |
 | `OVERPASS_MAX_RETRIES` | `3` | Retries on HTTP 429, 502 or 504 |
 | `OVERPASS_MCP_HOST` | `127.0.0.1` | HTTP transport bind address |
 | `OVERPASS_MCP_PORT` | `3000` | HTTP transport port |
@@ -254,8 +254,8 @@ volumes:
 - Results over 200,000 characters are refused. Narrow the query or use `out N;`.
 - HTTP 429, 502 and 504 are retried, honouring `Retry-After`. Other errors are
   not retried.
-- Many MCP clients give up on a tool call after 60s, before the 90s default.
-  Raise the client's timeout or lower `OVERPASS_TIMEOUT_MS`.
+- The default time limit, 55s, is below the 60s after which many MCP clients give
+  up. If you raise `OVERPASS_TIMEOUT_MS`, raise the client's timeout too.
 - Overpass responses over 10 MB are refused without being read further.
 - A timeout here may not stop the query on the Overpass side; add `[timeout:N]`
   to the query for that.

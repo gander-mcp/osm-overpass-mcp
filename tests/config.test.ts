@@ -8,7 +8,7 @@ describe("loadConfig", () => {
     expect(cfg.endpoint).toBe(DEFAULT_ENDPOINT);
     expect(cfg.endpoint).toBe("https://overpass-api.de/api/interpreter");
     expect(cfg.userAgent).toContain("osm-overpass-mcp/");
-    expect(cfg.timeoutMs).toBe(90_000);
+    expect(cfg.timeoutMs).toBe(55_000);
     expect(cfg.maxRetries).toBe(3);
     expect(cfg.http).toEqual({ host: "127.0.0.1", port: 3000, path: "/mcp" });
   });

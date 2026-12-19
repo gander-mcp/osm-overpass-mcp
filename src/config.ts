@@ -2,9 +2,9 @@ import { version } from "./version.ts";
 
 export const DEFAULT_ENDPOINT = "https://overpass-api.de/api/interpreter";
 const DEFAULT_USER_AGENT = `osm-overpass-mcp/${version} (+https://github.com/gander-mcp/osm-overpass-mcp)`;
-// Total budget per tool call: half of Overpass's default 180s query timeout.
-// Longer than the MCP TypeScript SDK's 60s default request timeout.
-const DEFAULT_TIMEOUT_MS = 90_000;
+// Total budget per tool call. Below the 60s after which many MCP clients give up,
+// so the caller gets our error instead of its own timeout.
+const DEFAULT_TIMEOUT_MS = 55_000;
 const DEFAULT_MAX_RETRIES = 3;
 /** Largest delay Node timers accept. */
 const MAX_TIMER_MS = 2_147_483_647;
