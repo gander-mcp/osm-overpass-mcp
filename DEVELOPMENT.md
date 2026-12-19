@@ -35,6 +35,9 @@ The `Dependency Review` workflow runs on pull requests to `main`. It fails when 
 change adds a dependency with a `moderate` or worse advisory, and lists the
 changes with their OpenSSF scores in the job summary.
 
+The `Scorecard` workflow runs OpenSSF Scorecard weekly, on push to `main` and on
+demand. Findings go to code scanning and the score is public.
+
 The `Informational` workflow runs daily and on demand. It audits the root package
 and `docs/` at `moderate` and blocks nothing. GitHub disables the schedule after
 60 days without repository activity.
