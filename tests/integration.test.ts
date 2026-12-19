@@ -54,6 +54,36 @@ async function waitForHttp(url: URL): Promise<void> {
   throw new Error("http server did not start");
 }
 
+describe("result map", () => {
+  it("links a read-only tool to a view that declares its origins", async () => {
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(
+      new StdioClientTransport({ command: "node", args: [BUNDLE] }),
+    );
+    try {
+      const [tool] = (await client.listTools()).tools;
+      expect(tool?.annotations?.readOnlyHint).toBe(true);
+      const { resourceUri } = (tool?._meta?.ui ?? {}) as {
+        resourceUri: string;
+      };
+      const [view] = (await client.readResource({ uri: resourceUri })).contents;
+      expect(view?.mimeType).toBe("text/html;profile=mcp-app");
+      const { csp } = (view?._meta?.ui ?? {}) as {
+        csp: { resourceDomains: string[] };
+      };
+      // Every URL the view loads from must be declared, or the host blocks it.
+      const html = (view as { text: string }).text;
+      for (const url of html.match(/(?<=(src|href|from) ?=? ?")https:[^"]+/g) ??
+        []) {
+        if (url.includes("openstreetmap.org/copyright")) continue;
+        expect(csp.resourceDomains).toContain(new URL(url).origin);
+      }
+    } finally {
+      await client.close();
+    }
+  });
+});
+
 describe("stdio transport", () => {
   it("completes the handshake and lists overpass_query over a spawned stdio process", async () => {
     const transport = new StdioClientTransport({

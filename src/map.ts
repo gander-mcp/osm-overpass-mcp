@@ -1,0 +1,100 @@
+export const MAP_URI = "ui://osm-overpass-mcp/map.html";
+export const MAP_MIME_TYPE = "text/html;profile=mcp-app";
+
+const CDN = "https://cdn.jsdelivr.net";
+// Exact host: the OSM tile policy asks not to use the old a/b/c subdomains.
+const TILES = "https://tile.openstreetmap.org";
+export const MAP_META = {
+  ui: { csp: { resourceDomains: [CDN, TILES] } },
+};
+
+const APP = `${CDN}/npm/@modelcontextprotocol/ext-apps@2.2.0/dist/src/app-with-deps.js`;
+const LEAFLET = `${CDN}/npm/leaflet@1.9.4/dist/leaflet`;
+
+/**
+ * The view. It runs in the host's sandboxed frame and reads the tool result text.
+ * OSM tags are written by anyone: they reach the DOM through `textContent` only.
+ */
+export const MAP_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overpass result map</title>
+<link rel="stylesheet" href="${LEAFLET}.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<script src="${LEAFLET}.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<script type="importmap">{"integrity":{"${APP}":"sha384-gDgZSIlGJH5TO0XE0RIF27M8v6++Jp4qdR4wtlqavkjLcn2QLcT+YV7zKTyrFM8+"}}</script>
+<style>
+body { margin: 0; font: 14px system-ui, sans-serif; }
+#map { height: 420px; }
+#message { margin: 0; padding: 12px; }
+.tags { max-height: 240px; overflow: auto; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<p id="message" role="status">Waiting for the result…</p>
+<div id="map" hidden></div>
+<script type="module">
+import { App } from "${APP}";
+
+const message = document.getElementById("message");
+const box = document.getElementById("map");
+let map;
+let layer;
+
+function say(text) {
+  message.textContent = text;
+  message.hidden = false;
+  box.hidden = true;
+}
+
+function popup(feature) {
+  const list = document.createElement("div");
+  list.className = "tags";
+  for (const [key, value] of Object.entries(feature.properties || {})) {
+    const row = document.createElement("div");
+    row.textContent = key + " = " + (typeof value === "object" ? JSON.stringify(value) : value);
+    list.append(row);
+  }
+  return list;
+}
+
+function draw(collection) {
+  message.hidden = true;
+  box.hidden = false;
+  if (!map) {
+    map = L.map(box);
+    L.tileLayer("${TILES}/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      referrerPolicy: "origin",
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(map);
+  }
+  if (layer) layer.remove();
+  layer = L.geoJSON(collection, {
+    pointToLayer: (_, position) => L.circleMarker(position, { radius: 6 }),
+    onEachFeature: (feature, item) => item.bindPopup(() => popup(feature)),
+  }).addTo(map);
+  map.invalidateSize();
+  map.fitBounds(layer.getBounds(), { maxZoom: 18, padding: [16, 16] });
+}
+
+function show(result) {
+  if (result.isError) return say("The query failed. See the tool result for details.");
+  let data;
+  try {
+    data = JSON.parse(result.content.find((part) => part.type === "text").text);
+  } catch {}
+  if (data?.type !== "FeatureCollection") {
+    return say("The map needs geojson: true. The result is not a GeoJSON FeatureCollection.");
+  }
+  if (!data.features.length) return say("Nothing to show: the result has no features.");
+  draw(data);
+}
+
+const app = new App({ name: "osm-overpass-map", version: "1.0.0" });
+app.ontoolresult = show;
+app.connect().catch((error) => say("Cannot connect to the host: " + error.message));
+</script>
+</body>
+</html>
+`;
