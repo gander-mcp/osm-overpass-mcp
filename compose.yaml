@@ -1,6 +1,7 @@
 services:
-  overpass:
+  overpass-api:
     image: wiktorn/overpass-api:latest@sha256:83853869e182d425e40fb36d9bdb807eb343bb53af4fb419c0b790b0c1920846
+    container_name: overpass-api
     restart: unless-stopped
     ports:
       - "127.0.0.1:12345:80"
@@ -20,13 +21,14 @@ services:
   # MCP server run from source over Streamable HTTP; needs `npm ci` on the host.
   mcp:
     image: node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+    container_name: mcp
     user: node
     working_dir: /app
     command: ["node", "src/index.ts", "--transport", "http"]
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3030:3000"
     environment:
-      OVERPASS_ENDPOINT: http://overpass/api/interpreter
+      OVERPASS_ENDPOINT: http://overpass-api/api/interpreter
       # Listen on all container interfaces; the host port above stays on loopback.
       OVERPASS_MCP_HOST: 0.0.0.0
       # Rejects other Host and Origin names (DNS rebinding).
@@ -34,7 +36,7 @@ services:
     volumes:
       - .:/app:ro
     depends_on:
-      - overpass
+      - overpass-api
 
 volumes:
   overpass-db:

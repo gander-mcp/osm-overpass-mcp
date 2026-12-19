@@ -15,7 +15,7 @@ over Streamable HTTP. For other data see [other regions](#other-regions).
 # the mcp container uses this node_modules
 npm ci
 docker compose up -d
-docker compose logs -f overpass
+docker compose logs -f overpass-api
 ```
 
 The first start downloads about 290 MB and builds a database of about 6 GB. The
@@ -28,9 +28,9 @@ curl -d 'data=[out:json];nwr[amenity=pharmacy](52.225,21.000,52.240,21.025);out 
 
 - A repeated query may get a `duplicate_query` error page: add or change
   `[timeout:200]` after `[out:json]`.
-- The MCP server is at `http://127.0.0.1:3000/mcp` (`overpass` in `.mcp.json`).
+- The MCP server is at `http://127.0.0.1:3030/mcp` (`overpass` in `.mcp.json`).
   After a code change run `docker compose restart mcp`.
-- `test:local` and `test:inspector` need only `docker compose up -d overpass`.
+- `test:local` and `test:inspector` need only `docker compose up -d overpass-api`.
 - The `mcp` service accepts only `localhost` and `127.0.0.1` as `Host` and
   `Origin` (`OVERPASS_MCP_ALLOWED_HOSTS`).
 - `docker compose stop` keeps the database, `docker compose down -v` deletes it.
@@ -42,7 +42,7 @@ Monaco is the quickest to load: a download under 1 MB, a database of about
 
 ```yaml
 services:
-  overpass:
+  overpass-api:
     environment:
       OVERPASS_PLANET_URL: https://download.geofabrik.de/europe/monaco-latest.osm.pbf
       OVERPASS_DIFF_URL: https://download.geofabrik.de/europe/monaco-updates/
@@ -65,7 +65,7 @@ region its own volume, otherwise the existing database is kept. Poland:
 
 ```yaml
 services:
-  overpass:
+  overpass-api:
     environment:
       OVERPASS_PLANET_URL: https://download.geofabrik.de/europe/poland-latest.osm.pbf
       OVERPASS_DIFF_URL: https://download.geofabrik.de/europe/poland-updates/
@@ -81,7 +81,7 @@ import (about 380 GiB of SSD, or 285 GiB with `OVERPASS_META: "no"`):
 
 ```yaml
 services:
-  overpass:
+  overpass-api:
     environment:
       OVERPASS_MODE: clone
       OVERPASS_DIFF_URL: https://planet.openstreetmap.org/replication/minute/
@@ -99,7 +99,7 @@ volumes:
 
 ```sh
 npm ci
-docker compose up -d overpass
+docker compose up -d overpass-api
 # only for the `dist` server
 npm run build
 # opens the Inspector in the browser
