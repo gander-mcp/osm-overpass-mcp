@@ -472,8 +472,8 @@ describe("hello page", () => {
       "queue or reject",
       "No authentication",
       "pass through this server",
-      'href="https://gander-mcp.github.io/osm-overpass-mcp/"',
-      'href="https://github.com/gander-mcp/osm-overpass-mcp"',
+      'href="https://gander-mcp.github.io/osm-overpass-mcp/" target="_blank" rel="noopener"',
+      'href="https://github.com/gander-mcp/osm-overpass-mcp" target="_blank" rel="noopener"',
     ]) {
       expect(page).toContain(part);
     }
