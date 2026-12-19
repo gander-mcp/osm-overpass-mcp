@@ -37,6 +37,8 @@ jobs:
         run: npm ci
       - name: Verify registry signatures and provenance
         run: npm audit signatures
+      - name: Check production dependency licenses
+        run: npm sbom --sbom-format cyclonedx --omit dev | node scripts/check-licenses.ts
       - name: Test
         run: npm test
       - name: Typecheck

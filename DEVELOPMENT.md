@@ -25,6 +25,19 @@ manual, non-blocking `Live Smoke` workflow.
 The `Code` workflow and the `Docs` build also run `npm audit signatures` after
 `npm ci`. A missing or invalid registry signature or provenance fails the run.
 
+The `Code` workflow fails on a production dependency whose license is missing or
+not on the list in `scripts/check-licenses.ts`. Run it with
+`npm sbom --sbom-format cyclonedx --omit dev | node scripts/check-licenses.ts`.
+To allow another license, check that it is compatible with AGPL-3.0-only and add
+its SPDX identifier to `ALLOWED`.
+
+The `Dependency Review` workflow runs on pull requests to `main`. It fails when a
+change adds a dependency with a `moderate` or worse advisory, and lists the
+changes with their OpenSSF scores in the job summary.
+
+The `Scorecard` workflow runs OpenSSF Scorecard weekly, on push to `main` and on
+demand. Findings go to code scanning and the score is public.
+
 The `Informational` workflow runs daily and on demand. It audits the root package
 and `docs/` at `moderate` and blocks nothing. GitHub disables the schedule after
 60 days without repository activity.
