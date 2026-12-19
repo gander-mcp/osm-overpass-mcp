@@ -161,7 +161,7 @@ examples pin a version: to update, change it and run `docker compose up -d`.
 To check that an image was built by this repository's workflow:
 
 ```sh
-gh attestation verify oci://ghcr.io/gander-mcp/osm-overpass-mcp:0.3.0 \
+gh attestation verify oci://ghcr.io/gander-mcp/osm-overpass-mcp:0.4.0 \
   --repo gander-mcp/osm-overpass-mcp
 ```
 
@@ -186,7 +186,7 @@ is healthy.
 ```yaml
 services:
   osm-overpass-mcp:
-    image: ghcr.io/gander-mcp/osm-overpass-mcp:0.3.0
+    image: ghcr.io/gander-mcp/osm-overpass-mcp:0.4.0
     restart: unless-stopped
     environment:
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
@@ -216,7 +216,7 @@ services:
     restart: unless-stopped
     user: node
     working_dir: /home/node
-    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.3.0", "--transport", "http"]
+    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.4.0", "--transport", "http"]
     environment:
       NPM_CONFIG_CACHE: /tmp/.npm
       OVERPASS_MCP_HOST: 0.0.0.0
@@ -249,7 +249,7 @@ services:
     restart: unless-stopped
     user: node
     working_dir: /home/node
-    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.3.0", "--transport", "http"]
+    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.4.0", "--transport", "http"]
     environment:
       NPM_CONFIG_CACHE: /tmp/.npm
       OVERPASS_MCP_HOST: 0.0.0.0
@@ -288,7 +288,7 @@ config `$$` is Compose syntax for `$`.
 ```yaml
 services:
   osm-overpass-mcp:
-    image: ghcr.io/gander-mcp/osm-overpass-mcp:0.3.0
+    image: ghcr.io/gander-mcp/osm-overpass-mcp:0.4.0
     restart: unless-stopped
     environment:
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
