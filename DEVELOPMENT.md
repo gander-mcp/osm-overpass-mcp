@@ -34,6 +34,10 @@ The documentation site is an Astro Starlight project in `docs/`, with pages in
 publishes it to GitHub Pages from `main`; `npm audit` there also blocks at high.
 The repository needs Settings → Pages → Source: **GitHub Actions**.
 
+`docs/package.json` overrides `css-what` and `css-select` to fix advisories that
+`svgo` 4.1.0 still pulls in. Remove the `overrides` once `svgo` depends on the
+fixed versions.
+
 ## Testing against a real Overpass
 
 The local Overpass containers, other map extracts and the MCP Inspector are
