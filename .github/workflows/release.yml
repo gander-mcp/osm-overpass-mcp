@@ -55,6 +55,8 @@ jobs:
           VERSION=${TAG#v}
           BRANCH="release/$VERSION"
           npx git-cliff --unreleased --tag "$TAG" --prepend CHANGELOG.md
+          # The Docker examples pin the version they run.
+          sed -i -E "s#(osm-overpass-mcp)@[0-9]+\.[0-9]+\.[0-9]+#\1@$VERSION#g" docs/src/content/docs/usage.md
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
