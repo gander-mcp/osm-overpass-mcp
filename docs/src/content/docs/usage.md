@@ -140,7 +140,7 @@ The HTTP transport listens on `127.0.0.1:3000` and accepts only loopback names
 
 The list applies to both `Host` and `Origin`, on every bind address. Ports are
 ignored. It replaces the loopback names, so add `localhost` to it if a local
-health check needs it. A browser-based client on another domain needs that
+health check needs it (the [Docker image](#docker-image) does not). A browser-based client on another domain needs that
 domain in the list too. Other names get `403`.
 
 **The server has no authentication.** Anyone who can reach the public name can
@@ -148,27 +148,44 @@ use it, unless the proxy or tunnel restricts access.
 
 All users of your server share its one address towards Overpass, which limits
 requests per address. Limit requests per client at the proxy, as the Traefik
-example does; the DockFlare and Caddy examples do not.
+and nginx examples do; the DockFlare and Caddy examples do not.
 
 The examples serve `https://mcp.example.com/mcp`; replace the name with yours.
+
+### Docker image
+
+The repository has a `Dockerfile`; no image is published. The Traefik and nginx
+examples build it from a clone next to your `compose.yaml`:
+
+```sh
+git clone https://github.com/gander-mcp/osm-overpass-mcp.git
+docker compose up -d --build
+```
+
+To update, run `git -C osm-overpass-mcp pull` and the second command again.
+
+The image serves HTTP on port 3000 and already sets `OVERPASS_MCP_HOST=0.0.0.0`.
+Its health check requests `/` on `127.0.0.1` and does not contact Overpass, so:
+
+- If you set `OVERPASS_MCP_HOST` to one specific address, the container shows as
+  unhealthy. Keep `0.0.0.0` or `::`.
+- For stdio there is no HTTP server to check:
+  `docker run -i --no-healthcheck <image> --transport stdio`.
 
 ### Traefik
 
 For a Traefik instance that already runs with the Docker provider. The entry
 point and certificate resolver names must match yours, and Traefik must share a
-network with the service.
+network with the service. Traefik sends no traffic to the container until it
+is healthy.
 
 ```yaml
 services:
   osm-overpass-mcp:
-    image: node:26-slim
+    build: ./osm-overpass-mcp
+    image: osm-overpass-mcp
     restart: unless-stopped
-    user: node
-    working_dir: /home/node
-    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.3.0", "--transport", "http"]
     environment:
-      NPM_CONFIG_CACHE: /tmp/.npm
-      OVERPASS_MCP_HOST: 0.0.0.0
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
     labels:
       traefik.enable: "true"
@@ -256,6 +273,68 @@ configs:
 
 volumes:
   caddy-data:
+```
+
+### nginx
+
+A complete stack. Point the DNS name at the host, open port 443 and put the
+certificate and key for that name in `certs/fullchain.pem` and
+`certs/privkey.pem`; this stack does not obtain or renew them. In the inline
+config `$$` is Compose syntax for `$`.
+
+```yaml
+services:
+  osm-overpass-mcp:
+    build: ./osm-overpass-mcp
+    image: osm-overpass-mcp
+    restart: unless-stopped
+    environment:
+      OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
+
+  nginx:
+    image: nginx:1
+    restart: unless-stopped
+    depends_on:
+      osm-overpass-mcp:
+        condition: service_healthy
+    ports:
+      - "443:443"
+    configs:
+      - source: nginx-conf
+        target: /etc/nginx/conf.d/default.conf
+    volumes:
+      - ./certs:/etc/nginx/certs:ro
+
+configs:
+  nginx-conf:
+    content: |
+      # Per client IP. One tool call takes a few HTTP requests.
+      limit_req_zone $$binary_remote_addr zone=mcp:10m rate=30r/m;
+
+      server {
+        listen 443 ssl;
+        server_name mcp.example.com;
+        ssl_certificate /etc/nginx/certs/fullchain.pem;
+        ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+        # Docker DNS: finds the server again after its container is recreated.
+        resolver 127.0.0.11 valid=10s;
+
+        location / {
+          limit_req zone=mcp burst=20 nodelay;
+          limit_req_status 429;
+
+          set $$upstream http://osm-overpass-mcp:3000;
+          proxy_pass $$upstream;
+          proxy_http_version 1.1;
+          proxy_set_header Host $$host;
+          proxy_set_header X-Forwarded-Proto $$scheme;
+          # Pass streamed responses through at once.
+          proxy_buffering off;
+          # Longer than the 55s a tool call may take.
+          proxy_read_timeout 75s;
+        }
+      }
 ```
 
 ## Limits and errors
