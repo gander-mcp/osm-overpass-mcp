@@ -168,6 +168,15 @@ gh attestation verify oci://ghcr.io/gander-mcp/osm-overpass-mcp:0.4.2 \
   --repo gander-mcp/osm-overpass-mcp
 ```
 
+Images are also signed with keyless [Sigstore cosign](https://docs.sigstore.dev/).
+To verify the signature without the GitHub CLI:
+
+```sh
+cosign verify ghcr.io/gander-mcp/osm-overpass-mcp:0.4.2 \
+  --certificate-identity-regexp '^https://github\.com/gander-mcp/osm-overpass-mcp/\.github/workflows/docker\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
 To run unreleased code, build the image yourself from a clone:
 `docker build -t osm-overpass-mcp .`
 

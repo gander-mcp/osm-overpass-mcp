@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
       packages: write # push to ghcr.io
-      id-token: write # sign the provenance attestation
+      id-token: write # sign the provenance attestation and the image
       attestations: write # build provenance attestation
       security-events: write # upload the Trivy report
     env:
@@ -147,6 +147,14 @@ jobs:
           push-to-registry: true
           # Needs `artifact-metadata: write`, and nothing here uses the record.
           create-storage-record: false
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign the image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
 
       # Reports only: findings do not fail the release.
       - name: Scan for vulnerabilities
