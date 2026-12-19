@@ -8,6 +8,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadConfig } from "./config.ts";
+import { landingPage } from "./landing.ts";
 import { createServer } from "./server.ts";
 
 const TRANSPORTS = ["stdio", "http"] as const;
@@ -50,6 +51,12 @@ function main() {
     allowedOrigins: allowed,
   });
   app.all(path, (c) => handler.fetch(c.req.raw));
+  app.get("/", (c) => {
+    // A TLS proxy forwards plain HTTP, so only this header tells the public scheme.
+    const https = c.req.header("x-forwarded-proto") === "https";
+    const url = `${https ? "https" : "http"}://${new URL(c.req.url).host}${path}`;
+    return c.html(landingPage(url));
+  });
   serve({ fetch: app.fetch, hostname: host, port });
   console.error(
     `osm-overpass-mcp: serving over HTTP at http://${host}:${port}${path}`,

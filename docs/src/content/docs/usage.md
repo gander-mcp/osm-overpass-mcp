@@ -83,6 +83,9 @@ Or from JSON:
 claude mcp add-json overpass '{"type":"http","url":"http://127.0.0.1:3000/mcp"}'
 ```
 
+Open `http://127.0.0.1:3000/` in a browser to see a hello page with the
+`claude mcp add` command for the address you used.
+
 **The HTTP transport has no authentication.** To expose it beyond localhost, see
 [Behind a reverse proxy](#behind-a-reverse-proxy).
 

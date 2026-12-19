@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
@@ -368,5 +369,105 @@ describe("streamable http transport", () => {
     } finally {
       await client.close();
     }
+  });
+});
+
+describe("hello page", () => {
+  let proc: ReturnType<typeof spawn>;
+  let port: number;
+
+  beforeAll(async () => {
+    port = await freePort();
+    proc = spawn("node", [BUNDLE, "--transport", "http"], {
+      env: {
+        ...process.env,
+        OVERPASS_MCP_HOST: "127.0.0.1",
+        OVERPASS_MCP_PORT: String(port),
+        OVERPASS_MCP_ALLOWED_HOSTS: "127.0.0.1,mcp.example.com",
+        OVERPASS_ENDPOINT: "http://internal.invalid/api/interpreter",
+      },
+      stdio: "ignore",
+    });
+    await waitForHttp(new URL(`http://127.0.0.1:${port}/mcp`));
+  });
+
+  afterAll(() => {
+    proc?.kill();
+  });
+
+  // `fetch` cannot set `Host`, so use `node:http`.
+  const get = (headers: Record<string, string> = {}) =>
+    new Promise<IncomingMessage>((resolve, reject) => {
+      request({ host: "127.0.0.1", port, path: "/", headers }, resolve)
+        .on("error", reject)
+        .end();
+    });
+
+  it("shows how to connect with the URL the client used", async () => {
+    const res = await get();
+    const page = await text(res);
+    const url = `http://127.0.0.1:${port}/mcp`;
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/html");
+    expect(page).toContain(`claude mcp add --transport http overpass ${url}<`);
+    expect(page).not.toContain("add-json");
+    for (const part of [
+      'class="copy"',
+      "overpass_query",
+      "geojson",
+      "nwr[amenity=pharmacy]",
+      `<code>${url}</code>`,
+      "<code>/mcp</code>",
+      "/mcp__overpass__<wbr>find-pharmacies",
+      "central Warsaw",
+      "200,000 characters",
+      "queue or reject",
+      "find-pharmacies",
+      "map-buildings",
+      "count-restaurants",
+      "No authentication",
+      "pass through this server",
+      'href="https://gander-mcp.github.io/osm-overpass-mcp/"',
+      'href="https://github.com/gander-mcp/osm-overpass-mcp"',
+    ]) {
+      expect(page).toContain(part);
+    }
+    expect(page).not.toContain("internal.invalid");
+    expect(page).not.toMatch(
+      /<(img|iframe)\b|<link(?![^>]*href="data:)|<script[^>]*src|url\(|@import/,
+    );
+  });
+
+  it("uses the same favicon as the docs", async () => {
+    const page = await text(await get());
+    const icon = /rel="icon" href="data:image\/svg\+xml,([^"]+)"/.exec(
+      page,
+    )?.[1];
+    const docs = readFileSync("docs/public/favicon.svg", "utf8")
+      .replace(/<title>.*?<\/title>|<!--.*?-->/gs, "")
+      .replace(/\n\s*/g, "");
+    expect(decodeURIComponent(icon ?? "")).toBe(docs);
+  });
+
+  it("uses https only when the proxy forwards exactly https", async () => {
+    for (const [proto, scheme] of [
+      ["https", "https"],
+      ["HTTPS, http", "http"],
+      ["javascript", "http"],
+    ] as const) {
+      const res = await get({
+        Host: "mcp.example.com",
+        "X-Forwarded-Proto": proto,
+      });
+      expect(await text(res)).toContain(
+        `overpass ${scheme}://mcp.example.com/mcp<`,
+      );
+    }
+  });
+
+  it("rejects a Host that is not allowed", async () => {
+    const res = await get({ Host: "evil.example" });
+    res.resume();
+    expect(res.statusCode).toBe(403);
   });
 });

@@ -4,7 +4,7 @@ import { TOOL_NAME } from "./tool.ts";
 // Central Warsaw, so the prompts also work on the local Mazovia extract.
 const AREA = "(52.225,21.000,52.240,21.025)";
 
-const PROMPTS = [
+export const PROMPTS = [
   {
     name: "find-pharmacies",
     title: "Find pharmacies",
