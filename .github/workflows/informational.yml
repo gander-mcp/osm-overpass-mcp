@@ -2,8 +2,10 @@ name: Informational
 # Manual run: Actions tab, or `gh workflow run informational.yml`.
 
 # Checks that may fail without blocking development: they report advisories and
-# drift, but are not part of pull request CI. Runs on demand only.
+# drift, but are not part of pull request CI. Runs daily and on demand.
 on:
+  schedule:
+    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:

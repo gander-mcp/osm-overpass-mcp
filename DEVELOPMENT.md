@@ -25,6 +25,10 @@ manual, non-blocking `Live Smoke` workflow.
 The `Code` workflow and the `Docs` build also run `npm audit signatures` after
 `npm ci`. A missing or invalid registry signature or provenance fails the run.
 
+The `Informational` workflow runs daily and on demand. It audits the root package
+and `docs/` at `moderate` and blocks nothing. GitHub disables the schedule after
+60 days without repository activity.
+
 The documentation site is an Astro Starlight project in `docs/`, with pages in
 `docs/src/content/docs/`. The `Docs` workflow builds it on pull requests and
 publishes it to GitHub Pages from `main`; `npm audit` there also blocks at high.
