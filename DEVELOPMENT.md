@@ -80,7 +80,7 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
 4. Then merge the PR with a **merge commit**. `Tag Release` tags `vX.Y.Z`,
    creates the GitHub Release with a tarball and `sbom.json`, and calls `Docker`,
    which pushes `ghcr.io/gander-mcp/osm-overpass-mcp:X.Y.Z` with a provenance
-   attestation. A Trivy report goes to code scanning and does not block.
+   attestation and a keyless `cosign` signature. A Trivy report goes to code scanning and does not block.
 
 To publish an image again, run `Docker` on its tag
 (`gh workflow run docker.yml --ref vX.Y.Z`). To build that tag with the workflow
