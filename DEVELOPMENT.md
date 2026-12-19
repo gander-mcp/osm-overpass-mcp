@@ -99,3 +99,10 @@ Required setup: the repository setting "Allow GitHub Actions to create and
 approve pull requests", a public repository (provenance), and on npmjs.com a
 Trusted Publisher for both packages (GitHub Actions,
 `gander-mcp/osm-overpass-mcp`, `publish.yml`, staged publishing allowed).
+
+### Blocked outbound traffic
+
+The publishing jobs in `publish.yml` and `docker.yml` run harden-runner with
+`egress-policy: block`. If a run fails to reach a host, open the StepSecurity
+report linked in its log, check that the host is expected, and add `host:443` to
+`allowed-endpoints` of that job. Other jobs only record their traffic.
