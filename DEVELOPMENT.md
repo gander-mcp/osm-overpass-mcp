@@ -38,6 +38,31 @@ The repository needs Settings → Pages → Source: **GitHub Actions**.
 `svgo` 4.1.0 still pulls in. Remove the `overrides` once `svgo` depends on the
 fixed versions.
 
+## Running workflows locally
+
+[`gh act`](https://github.com/nektos/gh-act) runs workflow jobs in Docker, using
+the files in your working tree.
+
+```sh
+gh extension install nektos/gh-act
+gh extension upgrade act
+```
+
+```sh
+gh act -l   # list the jobs
+gh act workflow_dispatch -W .github/workflows/code.yml -j checks \
+  -P ubuntu-26.04=catthehacker/ubuntu:act-latest
+gh act pull_request -W .github/workflows/docs.yml -j build \
+  -P ubuntu-26.04=catthehacker/ubuntu:act-latest
+```
+
+Do not run `release.yml`, `publish.yml` or `docker.yml` this way, and do not pass
+a token: they push branches and publish packages. A local run does not replace a
+run on GitHub, for example it produces no StepSecurity report.
+
+The `actionlint` job of `workflow.yml` can hang under `act` while it installs
+`pyflakes`. Run `uvx --from actionlint-py actionlint` instead.
+
 ## Testing against a real Overpass
 
 The local Overpass containers, other map extracts and the MCP Inspector are
