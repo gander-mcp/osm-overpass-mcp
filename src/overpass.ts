@@ -5,6 +5,10 @@ export const DEFAULT_BACKOFF_MS = 30_000;
 /** First delay of the exponential backoff (doubles on each further attempt) for HTTP 502. */
 const BAD_GATEWAY_BACKOFF_MS = 2_000;
 
+// Bytes read before giving up, so a huge answer cannot exhaust memory. Far above the
+// tool's result limit, because GeoJSON comes out smaller than the raw response.
+export const MAX_BODY_BYTES = 10_000_000;
+
 /** Rate limit (429) and server at capacity (502, 504). Not 406: it rejects the client itself (e.g. its User-Agent). */
 const RETRYABLE_STATUS = new Set([429, 502, 504]);
 
@@ -31,6 +35,7 @@ export type RunQueryResult =
         | "http_error"
         | "network"
         | "cancelled"
+        | "too_large"
         | "overpass_error";
       message: string;
       raw?: string;
@@ -83,7 +88,14 @@ export async function runQuery(
           ...(opts.signal ? [opts.signal] : []),
         ]),
       });
-      const body = await res.text();
+      const body = await readBody(res);
+      if (body === undefined) {
+        return {
+          ok: false,
+          kind: "too_large",
+          message: `response is over ${MAX_BODY_BYTES} bytes; narrow the query or limit the output, e.g. 'out 100;'`,
+        };
+      }
 
       if (res.ok) {
         if (!isErrorPage(body)) return { ok: true, body };
@@ -141,6 +153,19 @@ export async function runQuery(
       };
     }
   }
+}
+
+/** The body as text, or `undefined` once it passes {@link MAX_BODY_BYTES}. */
+async function readBody(res: Response): Promise<string | undefined> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  // Returning from the loop cancels the stream, which stops the download.
+  for await (const chunk of res.body ?? []) {
+    size += chunk.byteLength;
+    if (size > MAX_BODY_BYTES) return undefined;
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
 /** `fetch` hides the reason (refused, DNS, TLS) in `cause`. */

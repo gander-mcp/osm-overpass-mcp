@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "expect";
 import {
   DEFAULT_BACKOFF_MS,
+  MAX_BODY_BYTES,
   parseRetryAfter,
   type RunQueryOptions,
   runQuery,
@@ -42,6 +43,25 @@ describe("runQuery", () => {
       new Response("<osm/>", { status: 200 })) as unknown as typeof fetch;
     const res = await runQuery("node(1);out;", { ...baseOpts, fetchImpl });
     expect(res).toEqual({ ok: true, body: "<osm/>" });
+  });
+
+  it("stops reading a response over the byte limit", async () => {
+    let cancelled = false;
+    const chunk = new Uint8Array(1_000_000);
+    const endless = new ReadableStream({
+      pull: (controller) => controller.enqueue(chunk),
+      cancel: () => {
+        cancelled = true;
+      },
+    });
+    const fetchImpl = (async () =>
+      new Response(endless)) as unknown as typeof fetch;
+    const res = await runQuery("node;out;", { ...baseOpts, fetchImpl });
+    expect(res).toMatchObject({ ok: false, kind: "too_large" });
+    expect(res).toMatchObject({
+      message: expect.stringContaining(String(MAX_BODY_BYTES)),
+    });
+    expect(cancelled).toBe(true);
   });
 
   it("fails an HTML error page with HTTP 200 without retrying", async () => {

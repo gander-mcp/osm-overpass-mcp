@@ -256,6 +256,7 @@ volumes:
   not retried.
 - Many MCP clients give up on a tool call after 60s, before the 90s default.
   Raise the client's timeout or lower `OVERPASS_TIMEOUT_MS`.
+- Overpass responses over 10 MB are refused without being read further.
 - A timeout here may not stop the query on the Overpass side; add `[timeout:N]`
   to the query for that.
 
