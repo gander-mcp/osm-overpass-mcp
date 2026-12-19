@@ -457,6 +457,7 @@ describe("hello page", () => {
     expect(res.headers["content-type"]).toContain("text/html");
     expect(page).toContain(`claude mcp add --transport http overpass ${url}<`);
     expect(page).not.toContain("add-json");
+    expect(page).not.toContain("mcp__");
     for (const part of [
       'class="copy"',
       "overpass_query",
@@ -464,13 +465,11 @@ describe("hello page", () => {
       "nwr[amenity=pharmacy]",
       `<code>${url}</code>`,
       "<code>/mcp</code>",
-      "/mcp__overpass__<wbr>find-pharmacies",
-      "central Warsaw",
+      "Find pharmacies in central Warsaw and list their names and addresses.",
+      "Show 20 buildings in central Warsaw as GeoJSON.",
+      "How many restaurants are there in central Warsaw?",
       "200,000 characters",
       "queue or reject",
-      "find-pharmacies",
-      "map-buildings",
-      "count-restaurants",
       "No authentication",
       "pass through this server",
       'href="https://gander-mcp.github.io/osm-overpass-mcp/"',

@@ -142,8 +142,8 @@ export function landingPage(mcpUrl: string) {
   <section>
     ${map("M60 0V50L90 80V140L60 170V200", "#007a49")}
     <h2>Example prompts</h2>
-    <p>Type one in Claude Code. All three search central Warsaw.</p>
-    <ul>${PROMPTS.map(({ name, title }) => html`<li>${title}: <code>/mcp__overpass__<wbr>${name}</code></li>`)}</ul>
+    <p>Type one in Claude Code.</p>
+    <ul>${PROMPTS.map(({ title, example }) => html`<li>${title}: <code>${example}</code></li>`)}</ul>
   </section>
   <section>
     ${map("M60 0V70L30 100V130L60 160V200", "#c26a00")}

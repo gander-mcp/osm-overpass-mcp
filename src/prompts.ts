@@ -8,6 +8,9 @@ export const PROMPTS = [
   {
     name: "find-pharmacies",
     title: "Find pharmacies",
+    // The same request in plain words, for the hello page.
+    example:
+      "Find pharmacies in central Warsaw and list their names and addresses.",
     geojson: false,
     query: `[out:json][timeout:25];nwr[amenity=pharmacy]${AREA};out center;`,
     task: "List the pharmacies with their names and addresses.",
@@ -15,6 +18,8 @@ export const PROMPTS = [
   {
     name: "map-buildings",
     title: "Buildings as GeoJSON",
+    // The same request in plain words, for the hello page.
+    example: "Show 20 buildings in central Warsaw as GeoJSON.",
     geojson: true,
     query: `[out:json][timeout:25];way[building]${AREA};out geom 20;`,
     task: "Summarize the returned features and their geometry types.",
@@ -22,6 +27,8 @@ export const PROMPTS = [
   {
     name: "count-restaurants",
     title: "Count restaurants",
+    // The same request in plain words, for the hello page.
+    example: "How many restaurants are there in central Warsaw?",
     geojson: false,
     query: `[out:json][timeout:25];nwr[amenity=restaurant]${AREA};out count;`,
     task: "Say how many restaurants there are.",
