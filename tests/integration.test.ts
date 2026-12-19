@@ -360,6 +360,52 @@ describe("streamable http transport", () => {
     proc?.kill();
   });
 
+  it("aborts the Overpass request when the HTTP client disconnects", async () => {
+    // Never answers, so only the server under test can close the connection.
+    const stub = createServer();
+    const endpoint = `http://127.0.0.1:${await listen(stub)}/api/interpreter`;
+    const port = await freePort();
+    const server = spawn("node", [BUNDLE, "--transport", "http"], {
+      env: {
+        ...process.env,
+        OVERPASS_MCP_PORT: String(port),
+        OVERPASS_ENDPOINT: endpoint,
+      },
+      stdio: "ignore",
+    });
+    try {
+      const mcp = new URL(`http://127.0.0.1:${port}/mcp`);
+      await waitForHttp(mcp);
+      const upstream = once(stub, "request");
+      const call = request(mcp, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+      }).on("error", () => {});
+      call.end(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: {
+            name: "overpass_query",
+            arguments: { query: "node(1);out;" },
+          },
+        }),
+      );
+      const [, res] = await upstream;
+      const closed = once(res, "close", { signal: AbortSignal.timeout(5000) });
+      call.destroy();
+      await closed;
+    } finally {
+      server.kill();
+      stub.closeAllConnections();
+      stub.close();
+    }
+  });
+
   it("lists the overpass_query tool over Streamable HTTP on loopback", async () => {
     const client = new Client({ name: "test", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(url));
