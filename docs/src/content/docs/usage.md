@@ -165,7 +165,7 @@ services:
     restart: unless-stopped
     user: node
     working_dir: /home/node
-    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.2.0", "--transport", "http"]
+    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.3.0", "--transport", "http"]
     environment:
       NPM_CONFIG_CACHE: /tmp/.npm
       OVERPASS_MCP_HOST: 0.0.0.0
@@ -196,7 +196,7 @@ services:
     restart: unless-stopped
     user: node
     working_dir: /home/node
-    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.2.0", "--transport", "http"]
+    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.3.0", "--transport", "http"]
     environment:
       NPM_CONFIG_CACHE: /tmp/.npm
       OVERPASS_MCP_HOST: 0.0.0.0
@@ -229,7 +229,7 @@ services:
     restart: unless-stopped
     user: node
     working_dir: /home/node
-    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.2.0", "--transport", "http"]
+    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.3.0", "--transport", "http"]
     environment:
       NPM_CONFIG_CACHE: /tmp/.npm
       OVERPASS_MCP_HOST: 0.0.0.0
