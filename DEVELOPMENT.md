@@ -83,8 +83,10 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
    attestation. A Trivy report goes to code scanning and does not block.
 
 To publish an image again, run `Docker` on its tag
-(`gh workflow run docker.yml --ref vX.Y.Z`). After the first push, make the
-package public in its GitHub settings.
+(`gh workflow run docker.yml --ref vX.Y.Z`). To build that tag with the workflow
+from a branch, run
+`gh workflow run docker.yml --ref <branch> -f version=X.Y.Z`. After the first
+push, make the package public in its GitHub settings.
 
 An approved npm version cannot be replaced. If the PR then cannot be merged
 unchanged, release the next patch.

@@ -1,6 +1,7 @@
 name: Docker
 # Manual run: Actions tab (pick a release tag), or
-# `gh workflow run docker.yml --ref vX.Y.Z`.
+# `gh workflow run docker.yml --ref vX.Y.Z`. From a branch, add
+# `-f version=X.Y.Z` to build that tag with the branch's copy of this workflow.
 
 # Publishes the image of one release to ghcr.io. tag-release.yml calls it.
 on:
@@ -11,6 +12,11 @@ on:
         type: string
         required: true
   workflow_dispatch:
+    inputs:
+      version:
+        description: Release version, X.Y.Z. Empty when run from a release tag.
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -52,7 +58,7 @@ jobs:
           elif [ "$REF_TYPE" = "tag" ]; then
             VERSION="${REF_NAME#v}"
           else
-            echo "::error::Run from a release tag (vX.Y.Z), not $REF_NAME."
+            echo "::error::Run from a release tag (vX.Y.Z) or set the version input, not $REF_NAME."
             exit 1
           fi
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
