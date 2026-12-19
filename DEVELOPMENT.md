@@ -3,6 +3,7 @@
 ```sh
 npm ci                 # also installs the lefthook git hooks
 npm run dev            # run from source with --watch
+npm run dev:web        # same over HTTP; hello page at http://127.0.0.1:3000/
 npm --prefix docs ci   # once, the documentation site has its own dependencies
 npm run dev:docs       # preview it at http://localhost:4321/osm-overpass-mcp/
 npm test               # unit + integration tests, mocked, no network
