@@ -146,6 +146,10 @@ domain in the list too. Other names get `403`.
 **The server has no authentication.** Anyone who can reach the public name can
 use it, unless the proxy or tunnel restricts access.
 
+All users of your server share its one address towards Overpass, which limits
+requests per address. Limit requests per client at the proxy, as the Traefik
+example does; the DockFlare and Caddy examples do not.
+
 The examples serve `https://mcp.example.com/mcp`; replace the name with yours.
 
 ### Traefik
@@ -172,6 +176,11 @@ services:
       traefik.http.routers.osm-overpass-mcp.entrypoints: websecure
       traefik.http.routers.osm-overpass-mcp.tls.certresolver: letsencrypt
       traefik.http.services.osm-overpass-mcp.loadbalancer.server.port: "3000"
+      # Per client IP. One tool call takes a few HTTP requests.
+      traefik.http.routers.osm-overpass-mcp.middlewares: osm-overpass-mcp-limit
+      traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.average: "30"
+      traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.period: 1m
+      traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.burst: "20"
 ```
 
 ### DockFlare
