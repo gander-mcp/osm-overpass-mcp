@@ -31,6 +31,10 @@ not on the list in `scripts/check-licenses.ts`. Run it with
 To allow another license, check that it is compatible with AGPL-3.0-only and add
 its SPDX identifier to `ALLOWED`.
 
+The `Dependency Review` workflow runs on pull requests to `main`. It fails when a
+change adds a dependency with a `moderate` or worse advisory, and lists the
+changes with their OpenSSF scores in the job summary.
+
 The `Informational` workflow runs daily and on demand. It audits the root package
 and `docs/` at `moderate` and blocks nothing. GitHub disables the schedule after
 60 days without repository activity.
