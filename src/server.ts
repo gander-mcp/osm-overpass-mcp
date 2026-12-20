@@ -45,6 +45,16 @@ export function createServer(config: Config): McpServer {
     }),
   );
 
+  const versionUri = "osm-overpass-mcp://version";
+  server.registerResource(
+    "version",
+    versionUri,
+    { title: "Server version", mimeType: "text/plain" },
+    async () => ({
+      contents: [{ uri: versionUri, mimeType: "text/plain", text: version }],
+    }),
+  );
+
   registerPrompts(server);
 
   return server;
