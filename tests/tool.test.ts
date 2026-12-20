@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "expect";
 import type { Config } from "../src/config.ts";
+import { loadConfig } from "../src/config.ts";
 import type { RunQueryResult } from "../src/overpass.ts";
 import { handleOverpassQuery, MAX_RESULT_CHARS } from "../src/tool.ts";
 import fixture from "./fixtures/overpass-response.json" with { type: "json" };
@@ -121,5 +122,45 @@ describe("handleOverpassQuery", () => {
     );
     expect(res.isError).toBe(true);
     expect(res.content[0]?.text).toContain("rate_limited");
+  });
+
+  it("adds GeoJSON for the map to a raw JSON result, with one request", async () => {
+    const body = JSON.stringify({
+      elements: [{ type: "node", id: 1, lat: 52, lon: 21 }],
+    });
+    let calls = 0;
+    const res = await handleOverpassQuery(
+      { query: "q" },
+      {
+        config: loadConfig({}),
+        runQuery: async () => {
+          calls++;
+          return { ok: true, body };
+        },
+      },
+    );
+    expect(calls).toBe(1);
+    expect(res.content[0]?.text).toBe(body);
+    expect(res._meta?.["osm-overpass-mcp/geojson"]).toMatchObject({
+      type: "FeatureCollection",
+    });
+  });
+
+  it("returns a raw result it cannot draw without map data", async () => {
+    for (const body of [
+      "<osm/>",
+      '{"elements":[{"type":"count","id":0,"tags":{}}]}',
+    ]) {
+      const res = await handleOverpassQuery(
+        { query: "q" },
+        {
+          config: loadConfig({}),
+          runQuery: async () => ({ ok: true, body }),
+        },
+      );
+      expect(res.content[0]?.text).toBe(body);
+      expect(res._meta).toBeUndefined();
+      expect(res.isError).toBeUndefined();
+    }
   });
 });

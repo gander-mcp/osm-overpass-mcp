@@ -103,6 +103,18 @@ If a query runs out of time or memory on the Overpass side, `geojson: true` retu
 an error. `geojson: false` does not: check the `remark` field. `[out:csv]` has no `remark`, so
 an aborted query only looks short or empty.
 
+### Map view
+
+Clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview),
+such as claude.ai and Claude Desktop, can show a result on a map. The query needs
+`[out:json]` and geometry in the output; `geojson: true` is not required. Select a
+feature to see its tags. Other clients get the same text result as before.
+
+The map loads Leaflet and the MCP Apps library from `cdn.jsdelivr.net` and map tiles
+from `tile.openstreetmap.org`. These requests go from your client, so both services
+see your IP address, and the tile server learns which area you look at. This also
+applies when you use your own Overpass endpoint.
+
 ## Example prompts
 
 Type, for example:
