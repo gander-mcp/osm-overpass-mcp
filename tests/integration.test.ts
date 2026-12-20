@@ -307,7 +307,11 @@ describe("http startup log", () => {
     const port = await listen(busy);
     try {
       const proc = spawn("node", [BUNDLE, "--transport", "http"], {
-        env: { ...process.env, OVERPASS_MCP_PORT: String(port) },
+        env: {
+          ...process.env,
+          OVERPASS_MCP_HOST: "127.0.0.1",
+          OVERPASS_MCP_PORT: String(port),
+        },
       });
       const [stderr, [exitCode]] = await Promise.all([
         text(proc.stderr),
