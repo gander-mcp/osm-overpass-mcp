@@ -119,9 +119,10 @@ applies when you use your own Overpass endpoint.
 
 Type, for example:
 
-- Find pharmacies in central Warsaw and list their names and addresses.
-- Show 20 buildings in central Warsaw as GeoJSON.
-- How many restaurants are there in central Warsaw?
+- Find pharmacies open 24/7 in central Warsaw and list their names and addresses.
+- Show free public toilets in central Warsaw on a map.
+- How many defibrillators (AED) are there in central Warsaw?
+- Find Greek restaurants in Warsaw and list their names and addresses.
 
 ## Configuration
 
