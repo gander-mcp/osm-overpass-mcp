@@ -50,10 +50,6 @@ jobs:
           node-version: 26
           package-manager-cache: false
 
-      # npm >= 11.15.0 is required for staged publishing
-      - name: Install npm 11.19.1
-        run: npm install -g npm@11.19.1 # zizmor: ignore[adhoc-packages]
-
       - name: Verify the version matches the release branch or tag
         run: |
           VERSION=$(node -p "require('./package.json').version")
