@@ -288,6 +288,19 @@ describe("overpass_query tool call over stdio", () => {
   });
 });
 
+describe("shutdown", () => {
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    it(`exits cleanly on ${signal}`, async () => {
+      const proc = spawn("node", [BUNDLE]);
+      // The startup line is written after the handlers are installed.
+      await once(proc.stderr, "data");
+      proc.kill(signal);
+      const [exitCode] = await once(proc, "close");
+      expect(exitCode).toBe(0);
+    });
+  }
+});
+
 describe("transport selection", () => {
   for (const args of [["--transport=carrier-pigeon"], ["--trasport", "http"]]) {
     it(`exits non-zero for ${args.join(" ")}`, async () => {

@@ -32,8 +32,10 @@ function parseTransport(args: string[]): Transport {
 }
 
 function main() {
-  // As PID 1 in a container, Node ignores SIGTERM unless it is handled.
-  process.once("SIGTERM", () => process.exit());
+  // As PID 1 in a container, Node ignores SIGTERM and SIGINT unless they are handled.
+  for (const signal of ["SIGTERM", "SIGINT"]) {
+    process.once(signal, () => process.exit());
+  }
 
   const transport = parseTransport(process.argv.slice(2));
   const config = loadConfig();
