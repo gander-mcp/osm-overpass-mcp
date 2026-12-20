@@ -69,7 +69,7 @@ gh act pull_request -W .github/workflows/docs.yml -j build \
   -P ubuntu-26.04=catthehacker/ubuntu:act-latest
 ```
 
-Do not run `release.yml`, `publish.yml` or `docker.yml` this way, and do not pass
+Do not run `release.yml`, `publish.yml`, `rc.yml` or `docker.yml` this way, and do not pass
 a token: they push branches and publish packages. A local run does not replace a
 run on GitHub, for example it produces no StepSecurity report.
 
@@ -113,9 +113,26 @@ approve pull requests", a public repository (provenance), and on npmjs.com a
 Trusted Publisher for both packages (GitHub Actions,
 `gander-mcp/osm-overpass-mcp`, `publish.yml`, staged publishing allowed).
 
+### Release candidates
+
+Run the `Release candidate` workflow on a branch that contains `rc.yml` and pick
+`patch`/`minor`/`major` (`gh workflow run rc.yml --ref <branch> -f bump=minor`).
+It publishes `X.Y.Z-rc.<run number>` without a commit or a tag:
+
+- `@gander-mcp/osm-overpass-mcp` is staged on npm under `next`. Approve it with
+  2FA: `npm stage list`, `npm stage approve <stage-id>`.
+- `ghcr.io/gander-mcp/osm-overpass-mcp:X.Y.Z-rc.N` is pushed at once. `latest`
+  does not move.
+
+Start a new run to try again: a re-run keeps the number, which npm refuses.
+
+Required setup: a second Trusted Publisher on `@gander-mcp/osm-overpass-mcp`
+(`gander-mcp/osm-overpass-mcp`, `rc.yml`, staged publishing only). Do not allow
+direct publishing: anyone who can push can edit `rc.yml` on a branch.
+
 ### Blocked outbound traffic
 
-The publishing jobs in `publish.yml` and `docker.yml` run harden-runner with
+The publishing jobs in `publish.yml`, `docker.yml` and `rc.yml` run harden-runner with
 `egress-policy: block`. If a run fails to reach a host, open the StepSecurity
 report linked in its log, check that the host is expected, and add `host:443` to
 `allowed-endpoints` of that job. Other jobs only record their traffic.
