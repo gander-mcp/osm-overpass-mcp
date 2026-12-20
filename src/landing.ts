@@ -134,7 +134,7 @@ export function landingPage(mcpUrl: string) {
   <section>
     ${map("M60 0V40L30 70V150L60 180V200", "#006fba")}
     <h2>Tool: <code>${TOOL_NAME}</code></h2>
-    <p>It takes an Overpass QL query. This one finds pharmacies in central Warsaw:</p>
+    <p>It takes an Overpass QL query. This one finds pharmacies open 24/7 in central Warsaw:</p>
     <pre><code>${PROMPTS[0].query.replaceAll(";", ";\n").trim()}</code></pre>
     <p>The result is the Overpass response as is. With <code>geojson</code> set to <code>true</code> it is a GeoJSON FeatureCollection.</p>
     <p>Results over ${MAX_RESULT_CHARS.toLocaleString("en-US")} characters are refused. The Overpass endpoint may queue or reject requests.</p>
