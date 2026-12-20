@@ -1,3 +1,4 @@
+import { isIPv6 } from "node:net";
 import { version } from "./version.ts";
 
 export const DEFAULT_ENDPOINT = "https://overpass-api.de/api/interpreter";
@@ -79,7 +80,10 @@ export function loadConfig(env: Env = process.env): Config {
       host: env.OVERPASS_MCP_HOST || DEFAULT_HTTP.host,
       port: intFromEnv(env, "OVERPASS_MCP_PORT", DEFAULT_HTTP.port, 1, 65_535),
       path: DEFAULT_HTTP.path,
-      allowedHosts: listFromEnv(env.OVERPASS_MCP_ALLOWED_HOSTS),
+      // `Host` and `Origin` carry an IPv6 address in brackets.
+      allowedHosts: listFromEnv(env.OVERPASS_MCP_ALLOWED_HOSTS)?.map((name) =>
+        isIPv6(name) ? `[${name}]` : name,
+      ),
     },
   };
 }

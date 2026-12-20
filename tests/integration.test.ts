@@ -408,6 +408,30 @@ describe("allowed hosts on a non-loopback bind", () => {
   });
 });
 
+describe("container healthcheck", () => {
+  it("passes with an unbracketed IPv6 address as the allowed name", async () => {
+    const port = await freePort();
+    const env = {
+      ...process.env,
+      OVERPASS_MCP_HOST: "127.0.0.1",
+      OVERPASS_MCP_PORT: String(port),
+      OVERPASS_MCP_ALLOWED_HOSTS: "::1",
+    };
+    const server = spawn("node", [BUNDLE, "--transport", "http"], {
+      env,
+      stdio: "ignore",
+    });
+    try {
+      await waitForHttp(new URL(`http://127.0.0.1:${port}/mcp`));
+      const check = spawn("node", ["docker/healthcheck.mjs"], { env });
+      const [exitCode] = await once(check, "close");
+      expect(exitCode).toBe(0);
+    } finally {
+      server.kill();
+    }
+  });
+});
+
 describe("streamable http transport", () => {
   let proc: ReturnType<typeof spawn>;
   let url: URL;

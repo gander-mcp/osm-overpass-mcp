@@ -40,6 +40,17 @@ describe("loadConfig", () => {
     expect(cfg.http.host).toBe("127.0.0.1");
   });
 
+  it("brackets an IPv6 address in the allow list", () => {
+    const cfg = loadConfig({
+      OVERPASS_MCP_ALLOWED_HOSTS: "::1, [::1], mcp.example.com",
+    });
+    expect(cfg.http.allowedHosts).toEqual([
+      "[::1]",
+      "[::1]",
+      "mcp.example.com",
+    ]);
+  });
+
   it("treats a blank number as unset, not as zero", () => {
     expect(loadConfig({ OVERPASS_MAX_RETRIES: " " }).maxRetries).toBe(3);
   });
