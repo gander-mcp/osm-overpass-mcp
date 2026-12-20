@@ -91,6 +91,31 @@ describe("result map", () => {
 });
 
 describe("stdio transport", () => {
+  it("lists and reads the version resource", async () => {
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(
+      new StdioClientTransport({
+        command: "node",
+        args: [BUNDLE],
+        stderr: "pipe",
+      }),
+    );
+    try {
+      const uri = "osm-overpass-mcp://version";
+      const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+      const { resources } = await client.listResources();
+      expect(resources).toContainEqual(
+        expect.objectContaining({ name: "version", uri }),
+      );
+      expect((await client.readResource({ uri })).contents).toEqual([
+        { uri, mimeType: "text/plain", text: version },
+      ]);
+      expect(client.getServerVersion()?.version).toBe(version);
+    } finally {
+      await client.close();
+    }
+  });
+
   it("completes the handshake and lists overpass_query over a spawned stdio process", async () => {
     const transport = new StdioClientTransport({
       command: "node",

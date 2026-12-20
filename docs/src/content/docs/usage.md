@@ -124,6 +124,11 @@ Type, for example:
 - How many defibrillators (AED) are there in central Warsaw?
 - Find Greek restaurants in Warsaw and list their names and addresses.
 
+## Server version
+
+Read the resource `osm-overpass-mcp://version` to get the version of the running
+server, as plain text. How to read a resource depends on your client.
+
 ## Configuration
 
 Environment variables, set in the `env` block of the MCP client configuration.
