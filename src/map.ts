@@ -32,6 +32,7 @@ body { margin: 0; font: 14px system-ui, sans-serif; }
 .tags { max-height: 240px; overflow: auto; }
 .tags table { border-collapse: collapse; }
 .tags th, .tags td { padding: 2px 6px; border: 1px solid #ccc; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.tags th { overflow-wrap: normal; white-space: nowrap; }
 </style>
 </head>
 <body>
