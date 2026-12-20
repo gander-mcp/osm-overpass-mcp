@@ -29,7 +29,10 @@ export const MAP_HTML = `<!doctype html>
 body { margin: 0; font: 14px system-ui, sans-serif; }
 #map { height: 420px; }
 #message { margin: 0; padding: 12px; }
-.tags { max-height: 240px; overflow: auto; overflow-wrap: anywhere; }
+.tags { max-height: 240px; overflow: auto; }
+.tags table { border-collapse: collapse; }
+.tags th, .tags td { padding: 2px 6px; border: 1px solid #ccc; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.tags th { overflow-wrap: normal; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -50,14 +53,19 @@ function say(text) {
 }
 
 function popup(feature) {
-  const list = document.createElement("div");
-  list.className = "tags";
+  const box = document.createElement("div");
+  box.className = "tags";
+  const table = document.createElement("table");
   for (const [key, value] of Object.entries(feature.properties || {})) {
-    const row = document.createElement("div");
-    row.textContent = key + " = " + (typeof value === "object" ? JSON.stringify(value) : value);
-    list.append(row);
+    const row = table.insertRow();
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.textContent = key;
+    row.append(name);
+    row.insertCell().textContent = typeof value === "object" ? JSON.stringify(value) : value;
   }
-  return list;
+  box.append(table);
+  return box;
 }
 
 function draw(collection) {
