@@ -100,6 +100,10 @@ function show(result) {
       return say("The data came back as " + format + ", but the map preview needs JSON. Add [out:json]; to the query.");
     }
   }
+  const elements = data.elements;
+  if (elements?.length && elements.every((element) => element.type === "count")) {
+    return say(elements.map(({ tags }) => "Count: " + tags.total + " (nodes: " + tags.nodes + ", ways: " + tags.ways + ", relations: " + tags.relations + ")").join("; "));
+  }
   if (data.type !== "FeatureCollection") {
     return say("This data cannot be drawn on a map. For places, end the query with out center; or out geom;");
   }
