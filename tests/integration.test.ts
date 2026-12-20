@@ -413,6 +413,20 @@ describe("allowed hosts on a non-loopback bind", () => {
 });
 
 describe("container healthcheck", () => {
+  it("uses the default port for a blank one, as the server does", async () => {
+    const env = { ...process.env, OVERPASS_MCP_PORT: " " };
+    // Whatever answers, or not, on 3000: the script must not choke on the value.
+    const check = spawn("node", ["docker/healthcheck.mjs"], {
+      env,
+      timeout: 5000,
+    });
+    const [stderr] = await Promise.all([
+      text(check.stderr),
+      once(check, "close"),
+    ]);
+    expect(stderr).toBe("");
+  });
+
   it("passes with an unbracketed IPv6 address as the allowed name", async () => {
     const port = await freePort();
     const env = {

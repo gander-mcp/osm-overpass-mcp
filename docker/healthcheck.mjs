@@ -12,7 +12,8 @@ const host = isIPv6(name) ? `[${name}]` : name;
 get(
   {
     host: "127.0.0.1",
-    port: OVERPASS_MCP_PORT || 3000,
+    // Blank counts as unset, as in the server.
+    port: OVERPASS_MCP_PORT?.trim() || 3000,
     headers: { host },
   },
   (res) => process.exit(res.statusCode === 200 ? 0 : 1),
