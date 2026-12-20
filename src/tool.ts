@@ -12,6 +12,8 @@ export const TOOL_DESCRIPTION =
   "Run an Overpass QL query against the OpenStreetMap Overpass API and return the result. " +
   "Always start the query with [out:json] and end it with 'out center;', " +
   "unless you need shapes ('out geom;'), a count or CSV. " +
+  "Always limit the query to a bounding box (south,west,north,east), at most about 0.5 degrees per side " +
+  "(a large city). If you do not know the area, or it is larger, ask the user to narrow it down. " +
   "Set geojson to true to get a GeoJSON FeatureCollection instead of the raw Overpass response; " +
   "geojson requires [out:json] in the query and geometry in the output (e.g. 'out geom;'). " +
   "Clients that support MCP Apps (such as Claude Desktop and claude.ai) already show a result " +

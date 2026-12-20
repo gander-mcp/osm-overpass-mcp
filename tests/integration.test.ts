@@ -64,6 +64,7 @@ describe("result map", () => {
       const [tool] = (await client.listTools()).tools;
       expect(tool?.annotations?.readOnlyHint).toBe(true);
       expect(tool?.description).toContain("do not draw your own");
+      expect(tool?.description).toContain("bounding box");
       // Models copy the example, so it must be a query the map can draw.
       expect(JSON.stringify(tool?.inputSchema)).toMatch(
         /\[out:json\];nwr.*out center;/,
