@@ -109,6 +109,12 @@ export function toGeoJson(rawBody: string): FeatureCollection {
   const { elements } = parsed as { elements: Element[] };
   const unlocated = findUnlocated(elements);
   if (unlocated) {
+    // `out count`, `area` and derived elements: no `out` mode gives them geometry.
+    if (!["node", "way", "relation"].includes(unlocated.type ?? "")) {
+      throw new GeoJsonConversionError(
+        `\`${unlocated.type}\` elements cannot be represented in GeoJSON; set geojson to false`,
+      );
+    }
     throw new GeoJsonConversionError(
       `${unlocated.type} ${unlocated.id} has no geometry; end the query with \`out geom;\` (no bounding box), \`out center;\` or \`out;>;out skel;\``,
     );

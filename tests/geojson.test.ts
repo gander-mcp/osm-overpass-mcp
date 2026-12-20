@@ -14,7 +14,6 @@ describe("toGeoJson", () => {
       { type: "relation", id: 3, members: [{ type: "way", ref: 2 }] },
       { type: "node", id: 4, tags: { a: "b" } },
       { type: "relation", id: 5, bounds: {} },
-      { type: "count", id: 0, tags: { total: "5" } },
     ]) {
       expect(() => convert({ ...node, id: 9 }, element)).toThrow(/out geom/);
     }
@@ -99,6 +98,13 @@ describe("toGeoJson", () => {
   it("throws GeoJsonConversionError when the JSON is not an Overpass document", () => {
     expect(() => toGeoJson(JSON.stringify({ hello: "world" }))).toThrow(
       /elements/,
+    );
+  });
+
+  it("does not advise adding geometry for a count result", () => {
+    const body = JSON.stringify({ elements: [{ type: "count", id: 0 }] });
+    expect(() => toGeoJson(body)).toThrow(
+      "`count` elements cannot be represented in GeoJSON; set geojson to false",
     );
   });
 });
