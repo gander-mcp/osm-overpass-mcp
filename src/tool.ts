@@ -10,19 +10,20 @@ export const MAX_RESULT_CHARS = 200_000;
 export const TOOL_NAME = "overpass_query";
 export const TOOL_DESCRIPTION =
   "Run an Overpass QL query against the OpenStreetMap Overpass API and return the result. " +
+  "Always start the query with [out:json] and end it with 'out center;', " +
+  "unless you need shapes ('out geom;'), a count or CSV. " +
   "Set geojson to true to get a GeoJSON FeatureCollection instead of the raw Overpass response; " +
   "geojson requires [out:json] in the query and geometry in the output (e.g. 'out geom;'). " +
   "Clients that support MCP Apps (such as Claude Desktop and claude.ai) already show a result " +
   "to the user as an interactive map: do not draw your own, unless the user asks for one or sees none. " +
-  "The map needs no geojson argument, only [out:json] and geometry in the output: by default use " +
-  "[out:json] and 'out center;' for places, 'out geom;' only when shapes matter.";
+  "The map needs no geojson argument, only [out:json] and geometry in the output.";
 
 /** Raw zod shape passed to `registerTool` (the SDK wraps it in `z.object()`). */
 export const inputShape = {
   query: z
     .string()
     .describe(
-      "The Overpass QL query to execute (the full query text, e.g. 'node[amenity=pharmacy](50.0,19.9,50.1,20.0);out;').",
+      "The Overpass QL query to execute (the full query text, e.g. '[out:json];nwr[amenity=pharmacy](50.0,19.9,50.1,20.0);out center;').",
     ),
   geojson: z
     .boolean()
