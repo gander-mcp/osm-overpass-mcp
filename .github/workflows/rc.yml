@@ -61,7 +61,7 @@ jobs:
 
       # npm >= 11.15.0 is required for staged publishing
       - name: Install npm 11.19.1
-        run: npm install -g npm@11.19.1 # zizmor: ignore[adhoc-packages]
+        run: npm install -g --ignore-scripts npm@11.19.1 # zizmor: ignore[adhoc-packages]
 
       # The image job computes the same version from the same commit.
       - name: Set the candidate version
