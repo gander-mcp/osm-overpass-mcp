@@ -301,6 +301,27 @@ describe("shutdown", () => {
   }
 });
 
+describe("http startup log", () => {
+  it("does not report success when the port is taken", async () => {
+    const busy = createServer();
+    const port = await listen(busy);
+    try {
+      const proc = spawn("node", [BUNDLE, "--transport", "http"], {
+        env: { ...process.env, OVERPASS_MCP_PORT: String(port) },
+      });
+      const [stderr, [exitCode]] = await Promise.all([
+        text(proc.stderr),
+        once(proc, "close"),
+      ]);
+      expect(exitCode).not.toBe(0);
+      expect(stderr).toContain("EADDRINUSE");
+      expect(stderr).not.toContain("serving over HTTP");
+    } finally {
+      busy.close();
+    }
+  });
+});
+
 describe("transport selection", () => {
   for (const args of [["--transport=carrier-pigeon"], ["--trasport", "http"]]) {
     it(`exits non-zero for ${args.join(" ")}`, async () => {

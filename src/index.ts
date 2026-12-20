@@ -62,10 +62,13 @@ function main() {
     const url = `${https ? "https" : "http"}://${new URL(c.req.url).host}${path}`;
     return c.html(landingPage(url));
   });
-  serve({ fetch: app.fetch, hostname: host, port });
-  console.error(
-    `osm-overpass-mcp: serving over HTTP at http://${host}:${port}${path}`,
-  );
+  // Logs only once the port is open: a taken port must not report success.
+  serve({ fetch: app.fetch, hostname: host, port }, () => {
+    const name = host.includes(":") ? `[${host}]` : host;
+    console.error(
+      `osm-overpass-mcp: serving over HTTP at http://${name}:${port}${path}`,
+    );
+  });
 }
 
 main();
