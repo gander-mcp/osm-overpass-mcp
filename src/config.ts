@@ -43,7 +43,8 @@ function intFromEnv(
   max: number,
 ): number {
   const raw = env[name];
-  if (raw === undefined || raw === "") return fallback;
+  // `Number(" ")` is 0, so a blank value counts as unset.
+  if (raw === undefined || raw.trim() === "") return fallback;
   const n = Number(raw);
   if (!Number.isInteger(n) || n < min || n > max) {
     throw new Error(

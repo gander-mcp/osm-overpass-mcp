@@ -40,6 +40,10 @@ describe("loadConfig", () => {
     expect(cfg.http.host).toBe("127.0.0.1");
   });
 
+  it("treats a blank number as unset, not as zero", () => {
+    expect(loadConfig({ OVERPASS_MAX_RETRIES: " " }).maxRetries).toBe(3);
+  });
+
   it("treats an allow list with no names as unset", () => {
     const cfg = loadConfig({ OVERPASS_MCP_ALLOWED_HOSTS: " , " });
     expect(cfg.http.allowedHosts).toBeUndefined();
