@@ -1,5 +1,7 @@
 export const MAP_URI = "ui://osm-overpass-mcp/map.html";
 export const MAP_MIME_TYPE = "text/html;profile=mcp-app";
+/** `_meta` key of a tool result that carries GeoJSON for the view. */
+export const MAP_DATA_KEY = "osm-overpass-mcp/geojson";
 
 const CDN = "https://cdn.jsdelivr.net";
 // Exact host: the OSM tile policy asks not to use the old a/b/c subdomains.
@@ -80,12 +82,18 @@ function draw(collection) {
 
 function show(result) {
   if (result.isError) return say("The query failed. See the tool result for details.");
-  let data;
-  try {
-    data = JSON.parse(result.content.find((part) => part.type === "text").text);
-  } catch {}
-  if (data?.type !== "FeatureCollection") {
-    return say("The map needs geojson: true. The result is not a GeoJSON FeatureCollection.");
+  let data = result._meta?.["${MAP_DATA_KEY}"];
+  if (!data) {
+    const text = result.content.find((part) => part.type === "text")?.text ?? "";
+    try {
+      data = JSON.parse(text);
+    } catch {
+      const format = text.trimStart().startsWith("<") ? "XML" : "plain text";
+      return say("The data came back as " + format + ", but the map preview needs JSON. Add [out:json]; to the query.");
+    }
+  }
+  if (data.type !== "FeatureCollection") {
+    return say("This data cannot be drawn on a map. For places, end the query with out center; or out geom;");
   }
   if (!data.features.length) return say("Nothing to show: the result has no features.");
   draw(data);

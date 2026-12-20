@@ -63,6 +63,7 @@ describe("result map", () => {
     try {
       const [tool] = (await client.listTools()).tools;
       expect(tool?.annotations?.readOnlyHint).toBe(true);
+      expect(tool?.description).toContain("do not draw your own");
       const { resourceUri } = (tool?._meta?.ui ?? {}) as {
         resourceUri: string;
       };

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Config } from "./config.ts";
 import { GeoJsonConversionError, toGeoJson } from "./geojson.ts";
+import { MAP_DATA_KEY } from "./map.ts";
 import { runQuery as realRunQuery } from "./overpass.ts";
 
 // shortcut: fixed cap, make it configurable if a client needs larger results.
@@ -10,7 +11,11 @@ export const TOOL_NAME = "overpass_query";
 export const TOOL_DESCRIPTION =
   "Run an Overpass QL query against the OpenStreetMap Overpass API and return the result. " +
   "Set geojson to true to get a GeoJSON FeatureCollection instead of the raw Overpass response; " +
-  "geojson requires [out:json] in the query and geometry in the output (e.g. 'out geom;').";
+  "geojson requires [out:json] in the query and geometry in the output (e.g. 'out geom;'). " +
+  "Clients that support MCP Apps (such as Claude Desktop and claude.ai) already show a result " +
+  "to the user as an interactive map: do not draw your own, unless the user asks for one or sees none. " +
+  "The map needs no geojson argument, only [out:json] and geometry in the output: by default use " +
+  "[out:json] and 'out center;' for places, 'out geom;' only when shapes matter.";
 
 /** Raw zod shape passed to `registerTool` (the SDK wraps it in `z.object()`). */
 export const inputShape = {
@@ -31,6 +36,8 @@ export interface TextResult {
   /** Index signature so this is assignable to the SDK's `CallToolResult`. */
   [key: string]: unknown;
   content: Array<{ type: "text"; text: string }>;
+  /** Seen by the map view, not by the model. */
+  _meta?: Record<string, unknown>;
   isError?: boolean;
 }
 
@@ -52,6 +59,18 @@ const result = (body: string): TextResult =>
         true,
       )
     : text(body);
+
+/** A raw result, with GeoJSON for the map view when the body allows it. */
+const withMap = (body: string): TextResult => {
+  const res = result(body);
+  if (res.isError) return res;
+  try {
+    return { ...res, _meta: { [MAP_DATA_KEY]: toGeoJson(body) } };
+  } catch {
+    // The map is optional: no conversion failure may break the raw result.
+    return res;
+  }
+};
 
 /** Handler for the `overpass_query` tool. Pure over its deps so tests can inject a fake `runQuery`. */
 export async function handleOverpassQuery(
@@ -95,5 +114,5 @@ export async function handleOverpassQuery(
     }
   }
 
-  return result(res.body);
+  return withMap(res.body);
 }
