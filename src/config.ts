@@ -26,6 +26,15 @@ export interface Config {
 
 type Env = Record<string, string | undefined>;
 
+/** A comma-separated list; `undefined` when it names nothing. */
+function listFromEnv(raw = ""): string[] | undefined {
+  const items = raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return items.length ? items : undefined;
+}
+
 function intFromEnv(
   env: Env,
   name: string,
@@ -69,11 +78,7 @@ export function loadConfig(env: Env = process.env): Config {
       host: env.OVERPASS_MCP_HOST || DEFAULT_HTTP.host,
       port: intFromEnv(env, "OVERPASS_MCP_PORT", DEFAULT_HTTP.port, 1, 65_535),
       path: DEFAULT_HTTP.path,
-      allowedHosts: env.OVERPASS_MCP_ALLOWED_HOSTS
-        ? env.OVERPASS_MCP_ALLOWED_HOSTS.split(",")
-            .map((name) => name.trim())
-            .filter(Boolean)
-        : undefined,
+      allowedHosts: listFromEnv(env.OVERPASS_MCP_ALLOWED_HOSTS),
     },
   };
 }

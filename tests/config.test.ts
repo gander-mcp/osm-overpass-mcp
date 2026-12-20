@@ -40,6 +40,11 @@ describe("loadConfig", () => {
     expect(cfg.http.host).toBe("127.0.0.1");
   });
 
+  it("treats an allow list with no names as unset", () => {
+    const cfg = loadConfig({ OVERPASS_MCP_ALLOWED_HOSTS: " , " });
+    expect(cfg.http.allowedHosts).toBeUndefined();
+  });
+
   it("throws naming OVERPASS_TIMEOUT_MS when it is not a positive integer", () => {
     expect(() => loadConfig({ OVERPASS_TIMEOUT_MS: "abc" })).toThrow(
       "OVERPASS_TIMEOUT_MS",
