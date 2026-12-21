@@ -62,7 +62,7 @@
     "expect": "30.5.2",
     "git-cliff": "2.14.2",
     "lefthook": "2.3.3",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "dependencies": {
     "@hono/node-server": "2.1.13",
