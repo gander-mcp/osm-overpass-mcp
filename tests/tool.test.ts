@@ -13,7 +13,7 @@ const config: Config = {
   timeoutMs: 1000,
   maxRetries: 1,
   http: { host: "127.0.0.1", port: 3000, path: "/mcp" },
-  limits: { maxConcurrent: 0, maxQueue: 0, ipIntervalMs: 0, trustProxy: false },
+  limits: { maxConcurrent: 0, maxQueue: 0, ipIntervalMs: 0, trustProxy: 0 },
 };
 
 const okBody = (body: string) => async (): Promise<RunQueryResult> => ({

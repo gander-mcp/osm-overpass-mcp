@@ -101,7 +101,7 @@ describe("loadConfig", () => {
       maxConcurrent: 0,
       maxQueue: 0,
       ipIntervalMs: 0,
-      trustProxy: false,
+      trustProxy: 0,
     });
   });
 
@@ -116,8 +116,19 @@ describe("loadConfig", () => {
       maxConcurrent: 2,
       maxQueue: 0,
       ipIntervalMs: 2000,
-      trustProxy: true,
+      trustProxy: 1,
     });
+  });
+
+  it("reads the proxy count, keeping true and false", () => {
+    const proxies = (value: string) =>
+      loadConfig({ OVERPASS_MCP_TRUST_PROXY: value }).limits.trustProxy;
+    expect([
+      proxies("2"),
+      proxies("true"),
+      proxies("false"),
+      proxies(" "),
+    ]).toEqual([2, 1, 0, 0]);
   });
 
   for (const [name, value] of [
@@ -125,6 +136,7 @@ describe("loadConfig", () => {
     ["OVERPASS_MCP_MAX_QUEUE", "-1"],
     ["OVERPASS_MCP_IP_INTERVAL_MS", "1.5"],
     ["OVERPASS_MCP_TRUST_PROXY", "yes"],
+    ["OVERPASS_MCP_TRUST_PROXY", "-1"],
   ] as const) {
     it(`rejects an invalid ${name}`, () => {
       expect(() => loadConfig({ [name]: value })).toThrow(name);

@@ -37,7 +37,7 @@ services:
       # OVERPASS_MCP_MAX_CONCURRENT: 2
       # OVERPASS_MCP_MAX_QUEUE: 4
       # OVERPASS_MCP_IP_INTERVAL_MS: 2000
-      # OVERPASS_MCP_TRUST_PROXY: true  # only behind a proxy that adds X-Forwarded-For
+      # OVERPASS_MCP_TRUST_PROXY: 1  # proxies in front; only if they add X-Forwarded-For
     volumes:
       - .:/app:ro
     depends_on:
