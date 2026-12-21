@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import { expect } from "expect";
 import type { Config } from "../src/config.ts";
 import { loadConfig } from "../src/config.ts";
+import { Limiter } from "../src/limits.ts";
 import type { RunQueryResult } from "../src/overpass.ts";
 import { handleOverpassQuery, MAX_RESULT_CHARS } from "../src/tool.ts";
 import fixture from "./fixtures/overpass-response.json" with { type: "json" };
@@ -12,6 +13,7 @@ const config: Config = {
   timeoutMs: 1000,
   maxRetries: 1,
   http: { host: "127.0.0.1", port: 3000, path: "/mcp" },
+  limits: { maxConcurrent: 0, maxQueue: 0, ipIntervalMs: 0, trustProxy: false },
 };
 
 const okBody = (body: string) => async (): Promise<RunQueryResult> => ({
@@ -162,5 +164,86 @@ describe("handleOverpassQuery", () => {
       expect(res._meta).toBeUndefined();
       expect(res.isError).toBeUndefined();
     }
+  });
+});
+
+describe("handleOverpassQuery limits", () => {
+  const limited = (over: Partial<Config["limits"]>) =>
+    new Limiter({ ...config.limits, ...over });
+
+  it("rejects a too-frequent client without calling runQuery", async () => {
+    const limiter = limited({ ipIntervalMs: 60_000 });
+    let calls = 0;
+    const deps = {
+      config,
+      limiter,
+      client: "1.2.3.4",
+      runQuery: async (): Promise<RunQueryResult> => {
+        calls++;
+        return { ok: true, body: "<osm/>" };
+      },
+    };
+    await handleOverpassQuery({ query: "node(1);out;" }, deps);
+    const res = await handleOverpassQuery({ query: "node(1);out;" }, deps);
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toMatch(/retry in/);
+    expect(calls).toBe(1);
+  });
+
+  it("runs a second call after the first finishes and passes the remaining budget", async () => {
+    const limiter = limited({ maxConcurrent: 1, maxQueue: 1 });
+    const budgets: number[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const runQuery = async (
+      _q: string,
+      opts: { timeoutMs: number },
+    ): Promise<RunQueryResult> => {
+      budgets.push(opts.timeoutMs);
+      if (budgets.length === 1) await gate;
+      return { ok: true, body: "<osm/>" };
+    };
+    const a = handleOverpassQuery(
+      { query: "x" },
+      { config, limiter, runQuery },
+    );
+    const b = handleOverpassQuery(
+      { query: "x" },
+      { config, limiter, runQuery },
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    expect(budgets).toHaveLength(1);
+    release();
+    expect((await a).isError).toBeUndefined();
+    expect((await b).isError).toBeUndefined();
+    expect(budgets[1]).toBeLessThan(budgets[0] as number);
+  });
+
+  it("frees the slot when runQuery fails", async () => {
+    const limiter = limited({ maxConcurrent: 1 });
+    const bad = async (): Promise<RunQueryResult> => {
+      throw new Error("boom");
+    };
+    await expect(
+      handleOverpassQuery({ query: "x" }, { config, limiter, runQuery: bad }),
+    ).rejects.toThrow("boom");
+    const res = await handleOverpassQuery(
+      { query: "x" },
+      { config, limiter, runQuery: okBody("<osm/>") },
+    );
+    expect(res.isError).toBeUndefined();
+  });
+
+  it("answers busy when the queue is full", async () => {
+    const limiter = limited({ maxConcurrent: 1 });
+    await limiter.acquire(undefined, 1000);
+    const res = await handleOverpassQuery(
+      { query: "x" },
+      { config, limiter, runQuery: okBody("<osm/>") },
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toMatch(/busy/i);
   });
 });

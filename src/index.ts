@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { serve } from "@hono/node-server";
+import { getConnInfo } from "@hono/node-server/conninfo";
 import { createMcpHonoApp } from "@modelcontextprotocol/hono";
 import {
   createMcpHandler,
@@ -9,6 +10,7 @@ import {
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadConfig } from "./config.ts";
 import { landingPage } from "./landing.ts";
+import { clientAddress, Limiter, resolveClient } from "./limits.ts";
 import { createServer } from "./server.ts";
 
 const TRANSPORTS = ["stdio", "http"] as const;
@@ -47,7 +49,12 @@ function main() {
   }
 
   const { host, port, path, allowedHosts } = config.http;
-  const handler = createMcpHandler(() => createServer(config));
+  const { limits } = config;
+  const limiter =
+    limits.maxConcurrent > 0 || limits.ipIntervalMs > 0
+      ? new Limiter(limits)
+      : undefined;
+  const handler = createMcpHandler(() => createServer(config, limiter));
   // Always pass a list: the SDK validates nothing on a non-loopback bind otherwise.
   const allowed = allowedHosts ?? localhostAllowedHostnames();
   const app = createMcpHonoApp({
@@ -55,7 +62,14 @@ function main() {
     allowedHosts: allowed,
     allowedOrigins: allowed,
   });
-  app.all(path, (c) => handler.fetch(c.req.raw));
+  app.all(path, (c) => {
+    const client = resolveClient(
+      getConnInfo(c).remote.address,
+      c.req.header("x-forwarded-for"),
+      limits.trustProxy,
+    );
+    return clientAddress.run(client, () => handler.fetch(c.req.raw));
+  });
   app.get("/", (c) => {
     // A TLS proxy forwards plain HTTP, so only this header tells the public scheme.
     const https = c.req.header("x-forwarded-proto") === "https";

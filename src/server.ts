@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import type { Config } from "./config.ts";
+import { clientAddress, type Limiter } from "./limits.ts";
 import { MAP_HTML, MAP_META, MAP_MIME_TYPE, MAP_URI } from "./map.ts";
 import { registerPrompts } from "./prompts.ts";
 import {
@@ -11,7 +12,7 @@ import {
 import { version } from "./version.ts";
 
 /** Build an MCP server exposing the `overpass_query` tool, bound to `config`. */
-export function createServer(config: Config): McpServer {
+export function createServer(config: Config, limiter?: Limiter): McpServer {
   const server = new McpServer(
     { name: "osm-overpass-mcp", version },
     { capabilities: { tools: {}, prompts: {}, resources: {} } },
@@ -26,7 +27,12 @@ export function createServer(config: Config): McpServer {
       _meta: { ui: { resourceUri: MAP_URI } },
     },
     async (args, ctx) =>
-      handleOverpassQuery(args, { config, signal: ctx.mcpReq.signal }),
+      handleOverpassQuery(args, {
+        config,
+        limiter,
+        client: clientAddress.getStore(),
+        signal: ctx.mcpReq.signal,
+      }),
   );
 
   server.registerResource(

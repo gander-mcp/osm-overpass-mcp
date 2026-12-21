@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Config } from "./config.ts";
 import { GeoJsonConversionError, toGeoJson } from "./geojson.ts";
+import { LimitedError, type Limiter } from "./limits.ts";
 import { MAP_DATA_KEY } from "./map.ts";
 import { runQuery as realRunQuery } from "./overpass.ts";
 
@@ -48,6 +49,10 @@ export interface ToolDeps {
   config: Config;
   runQuery?: typeof realRunQuery;
   signal?: AbortSignal;
+  /** Set for the HTTP transport when a limit is configured. */
+  limiter?: Limiter;
+  /** Address of the calling client, for the limiter. */
+  client?: string;
 }
 
 const text = (body: string, isError = false): TextResult => ({
@@ -87,13 +92,29 @@ export async function handleOverpassQuery(
 
   const run = deps.runQuery ?? realRunQuery;
   const { endpoint, userAgent, timeoutMs, maxRetries } = deps.config;
-  const res = await run(query, {
-    endpoint,
-    userAgent,
-    timeoutMs,
-    maxRetries,
-    signal: deps.signal,
-  });
+  const started = Date.now();
+  let release = () => {};
+  try {
+    if (deps.limiter) {
+      release = await deps.limiter.acquire(deps.client, timeoutMs, deps.signal);
+    }
+  } catch (err) {
+    if (err instanceof LimitedError) return text(err.message, true);
+    throw err;
+  }
+  let res: Awaited<ReturnType<typeof run>>;
+  try {
+    // Time spent waiting for a slot comes out of the call's budget.
+    res = await run(query, {
+      endpoint,
+      userAgent,
+      timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)),
+      maxRetries,
+      signal: deps.signal,
+    });
+  } finally {
+    release();
+  }
 
   if (!res.ok) {
     const detail = res.raw ? `\n\n${res.raw.slice(0, MAX_RESULT_CHARS)}` : "";
