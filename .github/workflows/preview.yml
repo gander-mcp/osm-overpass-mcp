@@ -1,14 +1,15 @@
-name: Release candidate
+name: Preview
 # Manual run: Actions tab (pick the branch), or
-# `gh workflow run rc.yml --ref <branch> -f bump=minor`.
+# `gh workflow run preview.yml --ref <branch> -f bump=minor`.
 
-# Stages X.Y.Z-rc.<run number> on npm (tag `next`) and pushes its image to
-# ghcr.io. Nothing is committed or tagged; `latest` does not move on either.
+# Stages X.Y.Z-preview.<run number> on npm (tag `preview`) and pushes its image
+# to ghcr.io (tags X.Y.Z-preview.<run number> and `preview`). Nothing is
+# committed or tagged; `latest` does not move on either.
 on:
   workflow_dispatch:
     inputs:
       bump:
-        description: Version the candidate leads to
+        description: Version the preview leads to
         type: choice
         required: true
         options:
@@ -60,11 +61,11 @@ jobs:
           package-manager-cache: false
 
       # The image job computes the same version from the same commit.
-      - name: Set the candidate version
+      - name: Set the preview version
         env:
           BUMP: ${{ inputs.bump }}
         run: |
-          FIRST=$(npm version "pre$BUMP" --preid=rc --no-git-tag-version)
+          FIRST=$(npm version "pre$BUMP" --preid=preview --no-git-tag-version)
           TAG=$(npm version "${FIRST%.*}.$GITHUB_RUN_NUMBER" --no-git-tag-version)
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
@@ -78,12 +79,12 @@ jobs:
       - name: Stage on npm with provenance
         run: |
           npm pack --ignore-scripts
-          npm stage publish ./*.tgz --tag next --provenance --access public
+          npm stage publish ./*.tgz --tag preview --provenance --access public
 
       - name: Summary
         run: |
           {
-            echo "## Staged @gander-mcp/osm-overpass-mcp@$VERSION (next)"
+            echo "## Staged @gander-mcp/osm-overpass-mcp@$VERSION (preview)"
             echo ""
             echo "Approve with 2FA: \`npm stage list\`, then \`npm stage approve <stage-id>\`."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -128,11 +129,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set the candidate version
+      - name: Set the preview version
         env:
           BUMP: ${{ inputs.bump }}
         run: |
-          FIRST=$(npm version "pre$BUMP" --preid=rc --no-git-tag-version)
+          FIRST=$(npm version "pre$BUMP" --preid=preview --no-git-tag-version)
           TAG=$(npm version "${FIRST%.*}.$GITHUB_RUN_NUMBER" --no-git-tag-version)
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
@@ -148,7 +149,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # `context: .` builds the checkout with the candidate version in package.json.
+      # `context: .` builds the checkout with the preview version in package.json.
       - name: Build and push
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -156,7 +157,9 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:preview
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ env.VERSION }}
@@ -172,4 +175,4 @@ jobs:
           create-storage-record: false
 
       - name: Summary
-        run: echo "## Pushed $IMAGE:$VERSION" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "## Pushed $IMAGE:$VERSION and $IMAGE:preview" >> "$GITHUB_STEP_SUMMARY"
