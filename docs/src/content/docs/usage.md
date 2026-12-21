@@ -182,7 +182,7 @@ examples pin a version: to update, change it and run `docker compose up -d`.
 To check that an image was built by this repository's workflow:
 
 ```sh
-gh attestation verify oci://ghcr.io/gander-mcp/osm-overpass-mcp:0.7.0 \
+gh attestation verify oci://ghcr.io/gander-mcp/osm-overpass-mcp:0.7.1 \
   --repo gander-mcp/osm-overpass-mcp
 ```
 
@@ -190,7 +190,7 @@ Images are also signed with keyless [Sigstore cosign](https://docs.sigstore.dev/
 To verify the signature without the GitHub CLI:
 
 ```sh
-cosign verify ghcr.io/gander-mcp/osm-overpass-mcp:0.7.0 \
+cosign verify ghcr.io/gander-mcp/osm-overpass-mcp:0.7.1 \
   --certificate-identity-regexp '^https://github\.com/gander-mcp/osm-overpass-mcp/\.github/workflows/docker\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -216,7 +216,7 @@ is healthy.
 ```yaml
 services:
   osm-overpass-mcp:
-    image: ghcr.io/gander-mcp/osm-overpass-mcp:0.7.0
+    image: ghcr.io/gander-mcp/osm-overpass-mcp:0.7.1
     restart: unless-stopped
     environment:
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
@@ -246,7 +246,7 @@ services:
     restart: unless-stopped
     user: node
     working_dir: /home/node
-    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.7.0", "--transport", "http"]
+    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.7.1", "--transport", "http"]
     environment:
       NPM_CONFIG_CACHE: /tmp/.npm
       OVERPASS_MCP_HOST: 0.0.0.0
@@ -279,7 +279,7 @@ services:
     restart: unless-stopped
     user: node
     working_dir: /home/node
-    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.7.0", "--transport", "http"]
+    command: ["npx", "-y", "@gander-mcp/osm-overpass-mcp@0.7.1", "--transport", "http"]
     environment:
       NPM_CONFIG_CACHE: /tmp/.npm
       OVERPASS_MCP_HOST: 0.0.0.0
@@ -318,7 +318,7 @@ config `$$` is Compose syntax for `$`.
 ```yaml
 services:
   osm-overpass-mcp:
-    image: ghcr.io/gander-mcp/osm-overpass-mcp:0.7.0
+    image: ghcr.io/gander-mcp/osm-overpass-mcp:0.7.1
     restart: unless-stopped
     environment:
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
