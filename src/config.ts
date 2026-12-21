@@ -1,3 +1,4 @@
+import { isIPv6 } from "node:net";
 import { version } from "./version.ts";
 
 export const DEFAULT_ENDPOINT = "https://overpass-api.de/api/interpreter";
@@ -26,6 +27,15 @@ export interface Config {
 
 type Env = Record<string, string | undefined>;
 
+/** A comma-separated list; `undefined` when it names nothing. */
+function listFromEnv(raw = ""): string[] | undefined {
+  const items = raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return items.length ? items : undefined;
+}
+
 function intFromEnv(
   env: Env,
   name: string,
@@ -34,7 +44,8 @@ function intFromEnv(
   max: number,
 ): number {
   const raw = env[name];
-  if (raw === undefined || raw === "") return fallback;
+  // `Number(" ")` is 0, so a blank value counts as unset.
+  if (raw === undefined || raw.trim() === "") return fallback;
   const n = Number(raw);
   if (!Number.isInteger(n) || n < min || n > max) {
     throw new Error(
@@ -69,11 +80,10 @@ export function loadConfig(env: Env = process.env): Config {
       host: env.OVERPASS_MCP_HOST || DEFAULT_HTTP.host,
       port: intFromEnv(env, "OVERPASS_MCP_PORT", DEFAULT_HTTP.port, 1, 65_535),
       path: DEFAULT_HTTP.path,
-      allowedHosts: env.OVERPASS_MCP_ALLOWED_HOSTS
-        ? env.OVERPASS_MCP_ALLOWED_HOSTS.split(",")
-            .map((name) => name.trim())
-            .filter(Boolean)
-        : undefined,
+      // `Host` and `Origin` carry an IPv6 address in brackets.
+      allowedHosts: listFromEnv(env.OVERPASS_MCP_ALLOWED_HOSTS)?.map((name) =>
+        isIPv6(name) ? `[${name}]` : name,
+      ),
     },
   };
 }

@@ -8,13 +8,15 @@ const source = MAP_HTML.slice(
   MAP_HTML.indexOf("const app = new App"),
 );
 
-const messageFor = (elements: unknown[]): string => {
+const messageFor = (elements: unknown[], remark?: string): string => {
   let said = "";
   const say = (text: string) => {
     said = text;
   };
   const show = new Function("say", `${source}; return show;`)(say);
-  show({ content: [{ type: "text", text: JSON.stringify({ elements }) }] });
+  show({
+    content: [{ type: "text", text: JSON.stringify({ elements, remark }) }],
+  });
   return said;
 };
 
@@ -25,6 +27,11 @@ describe("map view", () => {
       messageFor([{ type: "count", tags }]),
       "Count: 3 (nodes: 2, ways: 1, relations: 0)",
     );
+  });
+
+  it("reports an aborted query instead of blaming the output mode", () => {
+    const remark = "runtime error: Query timed out";
+    assert.equal(messageFor([], remark), `The query did not finish: ${remark}`);
   });
 
   it("asks for geometry for other results it cannot draw", () => {

@@ -313,6 +313,44 @@ describe("overpass_query tool call over stdio", () => {
   });
 });
 
+describe("shutdown", () => {
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    it(`exits cleanly on ${signal}`, async () => {
+      const proc = spawn("node", [BUNDLE]);
+      // The startup line is written after the handlers are installed.
+      await once(proc.stderr, "data");
+      proc.kill(signal);
+      const [exitCode] = await once(proc, "close");
+      expect(exitCode).toBe(0);
+    });
+  }
+});
+
+describe("http startup log", () => {
+  it("does not report success when the port is taken", async () => {
+    const busy = createServer();
+    const port = await listen(busy);
+    try {
+      const proc = spawn("node", [BUNDLE, "--transport", "http"], {
+        env: {
+          ...process.env,
+          OVERPASS_MCP_HOST: "127.0.0.1",
+          OVERPASS_MCP_PORT: String(port),
+        },
+      });
+      const [stderr, [exitCode]] = await Promise.all([
+        text(proc.stderr),
+        once(proc, "close"),
+      ]);
+      expect(exitCode).not.toBe(0);
+      expect(stderr).toContain("EADDRINUSE");
+      expect(stderr).not.toContain("serving over HTTP");
+    } finally {
+      busy.close();
+    }
+  });
+});
+
 describe("transport selection", () => {
   for (const args of [["--transport=carrier-pigeon"], ["--trasport", "http"]]) {
     it(`exits non-zero for ${args.join(" ")}`, async () => {
@@ -396,6 +434,44 @@ describe("allowed hosts on a non-loopback bind", () => {
       expect(await status({ Host: "mcp.example.com" })).toBe(415);
       expect(await status({ Host: `localhost:${port}` })).toBe(403);
     });
+  });
+});
+
+describe("container healthcheck", () => {
+  it("uses the default port for a blank one, as the server does", async () => {
+    const env = { ...process.env, OVERPASS_MCP_PORT: " " };
+    // Whatever answers, or not, on 3000: the script must not choke on the value.
+    const check = spawn("node", ["docker/healthcheck.mjs"], {
+      env,
+      timeout: 5000,
+    });
+    const [stderr] = await Promise.all([
+      text(check.stderr),
+      once(check, "close"),
+    ]);
+    expect(stderr).toBe("");
+  });
+
+  it("passes with an unbracketed IPv6 address as the allowed name", async () => {
+    const port = await freePort();
+    const env = {
+      ...process.env,
+      OVERPASS_MCP_HOST: "127.0.0.1",
+      OVERPASS_MCP_PORT: String(port),
+      OVERPASS_MCP_ALLOWED_HOSTS: "::1",
+    };
+    const server = spawn("node", [BUNDLE, "--transport", "http"], {
+      env,
+      stdio: "ignore",
+    });
+    try {
+      await waitForHttp(new URL(`http://127.0.0.1:${port}/mcp`));
+      const check = spawn("node", ["docker/healthcheck.mjs"], { env });
+      const [exitCode] = await once(check, "close");
+      expect(exitCode).toBe(0);
+    } finally {
+      server.kill();
+    }
   });
 });
 

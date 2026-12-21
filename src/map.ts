@@ -100,6 +100,8 @@ function show(result) {
       return say("The data came back as " + format + ", but the map preview needs JSON. Add [out:json]; to the query.");
     }
   }
+  // An aborted query still carries \`elements\`; only \`remark\` tells.
+  if (data.remark?.includes("runtime error")) return say("The query did not finish: " + data.remark);
   const elements = data.elements;
   if (elements?.length && elements.every((element) => element.type === "count")) {
     return say(elements.map(({ tags }) => "Count: " + tags.total + " (nodes: " + tags.nodes + ", ways: " + tags.ways + ", relations: " + tags.relations + ")").join("; "));
