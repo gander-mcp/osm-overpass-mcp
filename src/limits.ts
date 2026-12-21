@@ -20,17 +20,19 @@ function subnet(address: string): string {
 }
 
 /**
- * The client address: the connection's, or with a trusted proxy the last
- * `X-Forwarded-For` entry. That one was added by our own proxy; the entries before it
- * come from the client and can be forged.
+ * The client address: the connection's, or with `trustProxy` proxies in front the entry that
+ * many places from the right of `X-Forwarded-For`. Each proxy appends the address it saw, so
+ * that entry was added by the first trusted proxy; entries left of it come from the client
+ * and can be forged. A shorter header falls back to the connection address.
  */
 export function resolveClient(
   connection: string | undefined,
   forwardedFor: string | undefined,
-  trustProxy: boolean,
+  trustProxy: number,
 ): string | undefined {
-  const last = trustProxy ? forwardedFor?.split(",").at(-1)?.trim() : undefined;
-  const address = last || connection;
+  const entries = trustProxy > 0 ? (forwardedFor?.split(",") ?? []) : [];
+  const forwarded = entries[entries.length - trustProxy]?.trim();
+  const address = forwarded || connection;
   return address && subnet(address);
 }
 

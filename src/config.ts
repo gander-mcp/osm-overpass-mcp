@@ -32,8 +32,8 @@ export interface Config {
     maxQueue: number;
     /** Minimum time between accepted calls of one client address. */
     ipIntervalMs: number;
-    /** Take the client address from the last `X-Forwarded-For` entry. */
-    trustProxy: boolean;
+    /** Proxies in front of the server; the client is that many entries from the right of `X-Forwarded-For`. */
+    trustProxy: number;
   };
 }
 
@@ -67,13 +67,12 @@ function intFromEnv(
   return n;
 }
 
-function boolFromEnv(env: Env, name: string): boolean {
+/** A proxy count; `true` and `false` are kept as 1 and 0. */
+function proxiesFromEnv(env: Env, name: string): number {
   const raw = env[name]?.trim().toLowerCase();
-  if (!raw || raw === "false") return false;
-  if (raw === "true") return true;
-  throw new Error(
-    `${name} must be true or false, got ${JSON.stringify(env[name])}`,
-  );
+  if (raw === "true") return 1;
+  if (raw === "false") return 0;
+  return intFromEnv(env, name, 0, 0, 10);
 }
 
 /** Resolve runtime configuration from environment variables, applying documented defaults. */
@@ -122,7 +121,7 @@ export function loadConfig(env: Env = process.env): Config {
         0,
         MAX_TIMER_MS,
       ),
-      trustProxy: boolFromEnv(env, "OVERPASS_MCP_TRUST_PROXY"),
+      trustProxy: proxiesFromEnv(env, "OVERPASS_MCP_TRUST_PROXY"),
     },
   };
 }

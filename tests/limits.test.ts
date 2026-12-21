@@ -7,7 +7,7 @@ const limits = (over: Partial<ConstructorParameters<typeof Limiter>[0]>) => ({
   maxConcurrent: 0,
   maxQueue: 0,
   ipIntervalMs: 0,
-  trustProxy: false,
+  trustProxy: 0,
   ...over,
 });
 
@@ -112,35 +112,57 @@ describe("Limiter interval", () => {
 
 describe("resolveClient", () => {
   it("uses the connection address by default and ignores the header", () => {
-    expect(resolveClient("10.0.0.2", "203.0.113.9", false)).toBe("10.0.0.2");
+    expect(resolveClient("10.0.0.2", "203.0.113.9", 0)).toBe("10.0.0.2");
   });
 
   it("uses the last forwarded entry when the proxy is trusted", () => {
-    expect(resolveClient("10.0.0.1", "203.0.113.9, 10.0.0.2", true)).toBe(
+    expect(resolveClient("10.0.0.1", "203.0.113.9, 10.0.0.2", 1)).toBe(
       "10.0.0.2",
     );
   });
 
   it("is not moved by a forged leading entry", () => {
-    expect(resolveClient("10.0.0.1", "1.1.1.1, 198.51.100.4", true)).toBe(
+    expect(resolveClient("10.0.0.1", "1.1.1.1, 198.51.100.4", 1)).toBe(
       "198.51.100.4",
     );
   });
 
+  it("counts proxies from the right, as behind Cloudflare and Traefik", () => {
+    const edge = "2400:cb00:1056:1000:4e19:5c0b:36e3:5742";
+    expect(resolveClient("172.19.0.1", `87.207.78.50, ${edge}`, 2)).toBe(
+      "87.207.78.50",
+    );
+    // The edge address changes per connection; the client does not.
+    const other = "2400:cb00:73:1000:e323:f1e7:6fff:688a";
+    expect(resolveClient("172.19.0.1", `87.207.78.50, ${other}`, 2)).toBe(
+      "87.207.78.50",
+    );
+  });
+
+  it("is not moved by a forged leading entry with two proxies", () => {
+    expect(
+      resolveClient("172.19.0.1", "1.1.1.1, 87.207.78.50, 10.9.9.9", 2),
+    ).toBe("87.207.78.50");
+  });
+
+  it("falls back to the connection address when the header is shorter than the proxy count", () => {
+    expect(resolveClient("172.19.0.1", "6.6.6.6", 2)).toBe("172.19.0.1");
+  });
+
   it("falls back to the connection address without a usable header", () => {
-    expect(resolveClient("10.0.0.1", undefined, true)).toBe("10.0.0.1");
-    expect(resolveClient("10.0.0.1", " ", true)).toBe("10.0.0.1");
+    expect(resolveClient("10.0.0.1", undefined, 1)).toBe("10.0.0.1");
+    expect(resolveClient("10.0.0.1", " ", 1)).toBe("10.0.0.1");
   });
 
   it("groups IPv6 addresses of one /64 and keeps IPv4 as is", () => {
-    const a = resolveClient("2001:db8:1:2::1", undefined, false);
-    expect(resolveClient("2001:DB8:1:2:ffff::9", undefined, false)).toBe(a);
+    const a = resolveClient("2001:db8:1:2::1", undefined, 0);
+    expect(resolveClient("2001:DB8:1:2:ffff::9", undefined, 0)).toBe(a);
     expect(a).toBe("2001:db8:1:2::/64");
-    expect(resolveClient("2001:db8:1:3::1", undefined, false)).not.toBe(a);
-    expect(resolveClient("::1", undefined, false)).toBe("0:0:0:0::/64");
-    expect(resolveClient("::ffff:1.2.3.4", undefined, false)).toBe(
+    expect(resolveClient("2001:db8:1:3::1", undefined, 0)).not.toBe(a);
+    expect(resolveClient("::1", undefined, 0)).toBe("0:0:0:0::/64");
+    expect(resolveClient("::ffff:1.2.3.4", undefined, 0)).toBe(
       "::ffff:1.2.3.4",
     );
-    expect(resolveClient("1.2.3.4", undefined, false)).toBe("1.2.3.4");
+    expect(resolveClient("1.2.3.4", undefined, 0)).toBe("1.2.3.4");
   });
 });
