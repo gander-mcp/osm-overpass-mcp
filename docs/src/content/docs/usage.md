@@ -145,7 +145,7 @@ Environment variables, set in the `env` block of the MCP client configuration.
 | `OVERPASS_MCP_MAX_CONCURRENT` | `0` (off) | HTTP only: tool calls running against Overpass at once, all clients together |
 | `OVERPASS_MCP_MAX_QUEUE` | `0` | HTTP only: calls that may wait for a free slot; more are refused as busy |
 | `OVERPASS_MCP_IP_INTERVAL_MS` | `0` (off) | HTTP only: minimum time between tool calls of one client address |
-| `OVERPASS_MCP_TRUST_PROXY` | `false` | HTTP only: take the client address from the last `X-Forwarded-For` entry |
+| `OVERPASS_MCP_TRUST_PROXY` | `0` (off) | HTTP only: number of proxies in front of the server; the client is that many entries from the right of `X-Forwarded-For` (`true` means 1) |
 
 The default endpoint is a shared public service. It may queue or reject requests
 (429, 502, 504, or 406 for a `User-Agent` it does not accept). If that keeps
@@ -182,9 +182,14 @@ limited):
 - `OVERPASS_MCP_IP_INTERVAL_MS` refuses a call that comes sooner than this after
   the last accepted call of the same address, with the seconds to wait.
 - Behind a proxy every client has the proxy's address, so they would all share
-  one interval. Set `OVERPASS_MCP_TRUST_PROXY=true` to use the last
-  `X-Forwarded-For` entry, which your own proxy adds. Set it only when the server
-  can be reached through the proxy alone; otherwise a client can forge the header.
+  one interval. Set `OVERPASS_MCP_TRUST_PROXY` to the number of proxies in front
+  of the server. Each proxy appends the address it saw to `X-Forwarded-For`, so
+  the client is the entry that many places from the right; entries to its left
+  can be forged and are never used. One proxy gives `1`; Cloudflare in front of
+  Traefik gives `2`. A header with fewer entries falls back to the connection
+  address. Set it only when the server can be reached through the proxies alone.
+  To find the number, put a `traefik/whoami` container behind the same route and
+  read its `X-Forwarded-For`: your address is the entry to count.
 
 An IPv6 client counts as its whole /64 network. The counters live in one process, so several replicas each count on their own.
 You can also limit requests per client at the proxy, as the Traefik and nginx
