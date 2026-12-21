@@ -654,3 +654,128 @@ describe("hello page", () => {
     expect(res.statusCode).toBe(403);
   });
 });
+
+describe("client limits", () => {
+  type Content = Array<{ type: string; text?: string }>;
+  const say = (res: { content?: unknown }) =>
+    ((res.content as Content)[0]?.text ?? "") as string;
+
+  // An HTTP server in front of a fake Overpass that answers after `delayMs`
+  // and records how many requests were in flight at once.
+  async function withHttp(
+    env: Record<string, string>,
+    delayMs: number,
+    body: (url: URL, stub: { peak: number; total: number }) => Promise<void>,
+  ): Promise<void> {
+    const stat = { peak: 0, total: 0 };
+    let inflight = 0;
+    const stub = createServer(async (req, res) => {
+      await text(req);
+      stat.total++;
+      stat.peak = Math.max(stat.peak, ++inflight);
+      await sleep(delayMs);
+      inflight--;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(fixture));
+    });
+    const endpoint = `http://127.0.0.1:${await listen(stub)}/api/interpreter`;
+    const port = await freePort();
+    const proc = spawn("node", [BUNDLE, "--transport", "http"], {
+      env: {
+        ...process.env,
+        OVERPASS_MCP_HOST: "127.0.0.1",
+        OVERPASS_MCP_PORT: String(port),
+        OVERPASS_ENDPOINT: endpoint,
+        ...env,
+      },
+      stdio: "ignore",
+    });
+    const url = new URL(`http://127.0.0.1:${port}/mcp`);
+    try {
+      await waitForHttp(url);
+      await body(url, stat);
+    } finally {
+      proc.kill();
+      stub.closeAllConnections();
+      stub.close();
+    }
+  }
+
+  const connect = async (url: URL) => {
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(new StreamableHTTPClientTransport(url));
+    return client;
+  };
+  const call = (client: Client) =>
+    client.callTool({
+      name: "overpass_query",
+      arguments: { query: "node(1);out;" },
+    });
+
+  it("rejects a quick second tool call but not the other requests", async () => {
+    await withHttp(
+      { OVERPASS_MCP_IP_INTERVAL_MS: "60000" },
+      0,
+      async (url, stub) => {
+        const client = await connect(url);
+        expect((await call(client)).isError).toBeFalsy();
+        const second = await call(client);
+        expect(second.isError).toBe(true);
+        expect(say(second)).toMatch(/retry in/);
+        expect((await client.listTools()).tools).toHaveLength(1);
+        expect(stub.total).toBe(1);
+        await client.close();
+      },
+    );
+  });
+
+  it("runs one call at a time, queues one and refuses the rest", async () => {
+    await withHttp(
+      { OVERPASS_MCP_MAX_CONCURRENT: "1", OVERPASS_MCP_MAX_QUEUE: "1" },
+      300,
+      async (url, stub) => {
+        const client = await connect(url);
+        const results = await Promise.all([
+          call(client),
+          call(client),
+          call(client),
+        ]);
+        expect(results.filter((r) => !r.isError)).toHaveLength(2);
+        expect(results.filter((r) => /busy/i.test(say(r)))).toHaveLength(1);
+        expect(stub.peak).toBe(1);
+        await client.close();
+      },
+    );
+  });
+
+  it("does not limit stdio", async () => {
+    const stub = createServer(async (req, res) => {
+      await text(req);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(fixture));
+    });
+    const endpoint = `http://127.0.0.1:${await listen(stub)}/api/interpreter`;
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(
+      new StdioClientTransport({
+        command: "node",
+        args: [BUNDLE, "--transport", "stdio"],
+        env: {
+          ...getDefaultEnvironment(),
+          OVERPASS_ENDPOINT: endpoint,
+          OVERPASS_MCP_IP_INTERVAL_MS: "60000",
+          OVERPASS_MCP_MAX_CONCURRENT: "1",
+        },
+        stderr: "pipe",
+      }),
+    );
+    try {
+      expect((await call(client)).isError).toBeFalsy();
+      expect((await call(client)).isError).toBeFalsy();
+    } finally {
+      await client.close();
+      stub.closeAllConnections();
+      stub.close();
+    }
+  });
+});

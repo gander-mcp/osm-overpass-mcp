@@ -95,4 +95,39 @@ describe("loadConfig", () => {
       "OVERPASS_MCP_PORT",
     );
   });
+
+  it("leaves client limits off by default", () => {
+    expect(loadConfig({}).limits).toEqual({
+      maxConcurrent: 0,
+      maxQueue: 0,
+      ipIntervalMs: 0,
+      trustProxy: false,
+    });
+  });
+
+  it("reads client limits, treating blank as unset", () => {
+    const { limits } = loadConfig({
+      OVERPASS_MCP_MAX_CONCURRENT: "2",
+      OVERPASS_MCP_MAX_QUEUE: " ",
+      OVERPASS_MCP_IP_INTERVAL_MS: "2000",
+      OVERPASS_MCP_TRUST_PROXY: "true",
+    });
+    expect(limits).toEqual({
+      maxConcurrent: 2,
+      maxQueue: 0,
+      ipIntervalMs: 2000,
+      trustProxy: true,
+    });
+  });
+
+  for (const [name, value] of [
+    ["OVERPASS_MCP_MAX_CONCURRENT", "abc"],
+    ["OVERPASS_MCP_MAX_QUEUE", "-1"],
+    ["OVERPASS_MCP_IP_INTERVAL_MS", "1.5"],
+    ["OVERPASS_MCP_TRUST_PROXY", "yes"],
+  ] as const) {
+    it(`rejects an invalid ${name}`, () => {
+      expect(() => loadConfig({ [name]: value })).toThrow(name);
+    });
+  }
 });

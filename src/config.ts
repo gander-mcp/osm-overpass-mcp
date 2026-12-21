@@ -9,6 +9,7 @@ const DEFAULT_TIMEOUT_MS = 55_000;
 const DEFAULT_MAX_RETRIES = 3;
 /** Largest delay Node timers accept. */
 const MAX_TIMER_MS = 2_147_483_647;
+const MAX_LIMIT = 1_000_000;
 const DEFAULT_HTTP = { host: "127.0.0.1", port: 3000, path: "/mcp" } as const;
 
 export interface Config {
@@ -22,6 +23,17 @@ export interface Config {
     path: string;
     /** Accepted `Host`/`Origin` hostnames; unset means the loopback names only. */
     allowedHosts?: string[];
+  };
+  /** HTTP client limits; 0 means off. */
+  limits: {
+    /** Tool calls running against Overpass at once, across all clients. */
+    maxConcurrent: number;
+    /** Calls allowed to wait for a free slot. */
+    maxQueue: number;
+    /** Minimum time between accepted calls of one client address. */
+    ipIntervalMs: number;
+    /** Take the client address from the last `X-Forwarded-For` entry. */
+    trustProxy: boolean;
   };
 }
 
@@ -55,6 +67,15 @@ function intFromEnv(
   return n;
 }
 
+function boolFromEnv(env: Env, name: string): boolean {
+  const raw = env[name]?.trim().toLowerCase();
+  if (!raw || raw === "false") return false;
+  if (raw === "true") return true;
+  throw new Error(
+    `${name} must be true or false, got ${JSON.stringify(env[name])}`,
+  );
+}
+
 /** Resolve runtime configuration from environment variables, applying documented defaults. */
 export function loadConfig(env: Env = process.env): Config {
   return {
@@ -84,6 +105,24 @@ export function loadConfig(env: Env = process.env): Config {
       allowedHosts: listFromEnv(env.OVERPASS_MCP_ALLOWED_HOSTS)?.map((name) =>
         isIPv6(name) ? `[${name}]` : name,
       ),
+    },
+    limits: {
+      maxConcurrent: intFromEnv(
+        env,
+        "OVERPASS_MCP_MAX_CONCURRENT",
+        0,
+        0,
+        MAX_LIMIT,
+      ),
+      maxQueue: intFromEnv(env, "OVERPASS_MCP_MAX_QUEUE", 0, 0, MAX_LIMIT),
+      ipIntervalMs: intFromEnv(
+        env,
+        "OVERPASS_MCP_IP_INTERVAL_MS",
+        0,
+        0,
+        MAX_TIMER_MS,
+      ),
+      trustProxy: boolFromEnv(env, "OVERPASS_MCP_TRUST_PROXY"),
     },
   };
 }
