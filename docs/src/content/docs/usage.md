@@ -142,6 +142,10 @@ Environment variables, set in the `env` block of the MCP client configuration.
 | `OVERPASS_MCP_HOST` | `127.0.0.1` | HTTP transport bind address |
 | `OVERPASS_MCP_PORT` | `3000` | HTTP transport port |
 | `OVERPASS_MCP_ALLOWED_HOSTS` | loopback names | Comma-separated hostnames accepted in `Host` and `Origin` |
+| `OVERPASS_MCP_MAX_CONCURRENT` | `0` (off) | HTTP only: tool calls running against Overpass at once, all clients together |
+| `OVERPASS_MCP_MAX_QUEUE` | `0` | HTTP only: calls that may wait for a free slot; more are refused as busy |
+| `OVERPASS_MCP_IP_INTERVAL_MS` | `0` (off) | HTTP only: minimum time between tool calls of one client address |
+| `OVERPASS_MCP_TRUST_PROXY` | `false` | HTTP only: take the client address from the last `X-Forwarded-For` entry |
 
 The default endpoint is a shared public service. It may queue or reject requests
 (429, 502, 504, or 406 for a `User-Agent` it does not accept). If that keeps
@@ -168,8 +172,23 @@ domain in the list too. Other names get `403`.
 use it, unless the proxy or tunnel restricts access.
 
 All users of your server share its one address towards Overpass, which limits
-requests per address. Limit requests per client at the proxy, as the Traefik
-and nginx examples do; the DockFlare and Caddy examples do not.
+requests per address. The server can limit its clients itself; all limits are
+off by default and count only tool calls (the handshake and listing are never
+limited):
+
+- `OVERPASS_MCP_MAX_CONCURRENT` caps the calls that run at once. Extra calls wait
+  in a queue of `OVERPASS_MCP_MAX_QUEUE`, and the wait counts against
+  `OVERPASS_TIMEOUT_MS`. A full queue gets a "busy" error at once.
+- `OVERPASS_MCP_IP_INTERVAL_MS` refuses a call that comes sooner than this after
+  the last accepted call of the same address, with the seconds to wait.
+- Behind a proxy every client has the proxy's address, so they would all share
+  one interval. Set `OVERPASS_MCP_TRUST_PROXY=true` to use the last
+  `X-Forwarded-For` entry, which your own proxy adds. Set it only when the server
+  can be reached through the proxy alone; otherwise a client can forge the header.
+
+An IPv6 client counts as its whole /64 network. The counters live in one process, so several replicas each count on their own.
+You can also limit requests per client at the proxy, as the Traefik and nginx
+examples do.
 
 The examples serve `https://mcp.example.com/mcp`; replace the name with yours.
 
