@@ -262,7 +262,9 @@ Its health check requests `/` on `127.0.0.1` and does not contact Overpass, so:
 For a Traefik instance that already runs with the Docker provider. The entry
 point and certificate resolver names must match yours, and Traefik must share a
 network with the service. Traefik sends no traffic to the container until it
-is healthy.
+is healthy. It needs Traefik 3.2 or newer: an older one does not know
+`ipv6subnet`. Docker Engine 29 also needs Traefik 3.6.1 or newer for the Docker
+provider.
 
 ```yaml
 services:
@@ -279,14 +281,17 @@ services:
       traefik.http.routers.osm-overpass-mcp.entrypoints: websecure
       traefik.http.routers.osm-overpass-mcp.tls.certresolver: letsencrypt
       traefik.http.services.osm-overpass-mcp.loadbalancer.server.port: "3000"
-      # Per client IP. One tool call takes a few HTTP requests.
+      # Per client IP, or per /64 for IPv6. One tool call takes a few HTTP requests.
       traefik.http.routers.osm-overpass-mcp.middlewares: osm-overpass-mcp-limit,osm-overpass-mcp-inflight
       traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.average: "30"
       traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.period: 1m
       traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.burst: "20"
+      traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.sourcecriterion.ipstrategy.depth: "0"
+      traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
       # Requests open at once per client IP; without ipstrategy it would count per host name.
       traefik.http.middlewares.osm-overpass-mcp-inflight.inflightreq.amount: "10"
       traefik.http.middlewares.osm-overpass-mcp-inflight.inflightreq.sourcecriterion.ipstrategy.depth: "0"
+      traefik.http.middlewares.osm-overpass-mcp-inflight.inflightreq.sourcecriterion.ipstrategy.ipv6subnet: "64"
 ```
 
 ### DockFlare
@@ -321,7 +326,10 @@ networks:
     external: true
 ```
 
-This example does not limit concurrent requests per client.
+This example does not limit concurrent requests per client. Add a Cloudflare
+[rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/)
+for the host name. It slows a client that sends many requests, but does not cap
+how many it holds open.
 
 This is public. A [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/)
 policy can restrict it, but not every MCP client can complete an interactive
@@ -330,8 +338,10 @@ login.
 ### Caddy
 
 A complete stack. Point the DNS name at the host and open ports 80 and 443;
-Caddy gets the certificate itself. This example does not limit requests per
-client, concurrent ones included.
+Caddy gets the certificate itself. It reads a request body before it connects to
+the server and gives the client 10 seconds to send it, so a stalled upload holds
+no server connection. This example does not limit requests per client, concurrent
+ones included.
 
 ```yaml
 services:
@@ -363,8 +373,19 @@ services:
 configs:
   caddyfile:
     content: |
+      {
+        servers {
+          timeouts {
+            read_body 10s
+          }
+        }
+      }
+
       mcp.example.com {
-        reverse_proxy osm-overpass-mcp:3000
+        reverse_proxy osm-overpass-mcp:3000 {
+          # Above the server's 256 KiB body limit, so it still answers 413.
+          request_buffers 512KiB
+        }
       }
 
 volumes:
@@ -455,6 +476,9 @@ configs:
 - Overpass responses over 10 MB are refused without being read further.
 - A timeout here may not stop the query on the Overpass side; add `[timeout:N]`
   to the query for that.
+- The server's limits do not cover such abandoned queries: a call that was
+  cancelled or timed out frees its slot while Overpass may still be working. A
+  self-hosted Overpass needs its own rate and resource limits.
 
 ## Writing Overpass queries
 
