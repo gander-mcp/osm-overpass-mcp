@@ -3,7 +3,7 @@
     "dev": {
       "type": "stdio",
       "command": "node",
-      "args": ["--watch", "src/index.ts"],
+      "args": ["src/index.ts"],
       "env": {
         "OVERPASS_ENDPOINT": "http://localhost:12345/api/interpreter"
       }

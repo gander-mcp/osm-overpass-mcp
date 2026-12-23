@@ -6,8 +6,6 @@
     "lib": ["ESNext"],
     "target": "ESNext",
     "moduleDetection": "force",
-    "jsx": "react-jsx",
-    "allowJs": true,
     "types": ["node"],
     "erasableSyntaxOnly": true,
     "resolveJsonModule": true,

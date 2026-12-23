@@ -13,7 +13,7 @@ import richFixture from "./fixtures/overpass-response-rich.json" with {
  * `osmtogeojson@3.0.0-beta.5`; the exact same feature set is produced by
  * `osm2geojson-lite` with the options in `src/geojson.ts`, so this test is kept
  * as a permanent regression guard on the conversion contract and that option
- * choice (see openspec change replace-osmtogeojson-with-osm2geojson-lite).
+ * choice.
  *
  * A "shape" is the sorted list of `<geometry.type> <stable-id>` strings, where
  * the stable id is the feature `id` (falling back to `properties.id`). This is

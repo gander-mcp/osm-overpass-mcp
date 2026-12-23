@@ -51,8 +51,8 @@
     "fix": "biome check --write .",
     "check": "npm run typecheck && npm run lint && npm test",
     "prepare": "lefthook install",
-    "test:inspector": "npx -y @modelcontextprotocol/inspector --config inspector.json",
-    "inspector": "npx @modelcontextprotocol/inspector",
+    "test:inspector": "npx -y @modelcontextprotocol/inspector@2.20.0 --config inspector.json",
+    "inspector": "npx @modelcontextprotocol/inspector@2.20.0",
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {
