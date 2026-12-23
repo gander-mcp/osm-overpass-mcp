@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { serve } from "@hono/node-server";
+import { type HttpBindings, serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { createMcpHonoApp } from "@modelcontextprotocol/hono";
 import {
@@ -20,6 +20,8 @@ type Transport = (typeof TRANSPORTS)[number];
 const MAX_REQUEST_BODY_BYTES = 256 * 1024;
 const MAX_CONNECTIONS = 256;
 const REQUEST_TIMEOUT_MS = 30_000;
+/** The largest delay a timer takes; a longer one fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 function parseTransport(args: string[]): Transport {
   let problem: string;
@@ -74,7 +76,16 @@ function main() {
     allowedOrigins: allowed,
     maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
   });
+  // A response that never ends, such as to a cancelled call in a batch, would hold its
+  // connection forever. The margin over the time limit is for a slow request body.
+  const deadlineMs = Math.min(
+    config.timeoutMs + REQUEST_TIMEOUT_MS,
+    MAX_TIMER_MS,
+  );
   app.all(path, (c) => {
+    const { outgoing } = c.env as HttpBindings;
+    const deadline = setTimeout(() => outgoing.destroy(), deadlineMs);
+    outgoing.once("close", () => clearTimeout(deadline));
     const client = resolveClient(
       getConnInfo(c).remote.address,
       c.req.header("x-forwarded-for"),
