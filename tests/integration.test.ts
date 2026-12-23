@@ -376,7 +376,7 @@ describe("transport selection", () => {
 });
 
 describe("http default limits", () => {
-  it("runs at most 2 upstream requests at once for one batch", async () => {
+  it("runs one call of an address at a time, leaving a slot to others", async () => {
     let active = 0;
     let peak = 0;
     let total = 0;
@@ -431,8 +431,8 @@ describe("http default limits", () => {
         body: JSON.stringify(calls),
       });
       const body = await reply.text();
-      expect(peak).toBe(2);
-      // One address: 2 running and 2 queued; the other 16 are refused.
+      expect(peak).toBe(1);
+      // One address: 1 running and 3 queued; the other 16 are refused.
       expect(total).toBe(4);
       expect(body.match(/calls from your address/g)).toHaveLength(16);
     } finally {
@@ -896,6 +896,46 @@ describe("client limits", () => {
       expect(Date.now() - started).toBeLessThan(33_000);
       expect((await slow).isError).toBeFalsy();
       await client.close();
+    });
+  });
+
+  it("closes a cancelled batch by the response deadline", async () => {
+    // The deadline is the time limit plus 30 s; the cancelled call never gets an answer.
+    await withHttp({ OVERPASS_TIMEOUT_MS: "1000" }, 500, async (url) => {
+      const started = Date.now();
+      const post = request(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+      })
+        .on("error", () => {})
+        .on("response", (res) => res.on("error", () => {}).resume());
+      post.end(
+        JSON.stringify([
+          {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: {
+              name: "overpass_query",
+              arguments: { query: "node(1);out;" },
+            },
+          },
+          {
+            jsonrpc: "2.0",
+            method: "notifications/cancelled",
+            params: { requestId: 1 },
+          },
+        ]),
+      );
+      try {
+        await once(post, "close", { signal: AbortSignal.timeout(35_000) });
+        expect(Date.now() - started).toBeGreaterThan(30_000);
+      } finally {
+        post.destroy();
+      }
     });
   });
 

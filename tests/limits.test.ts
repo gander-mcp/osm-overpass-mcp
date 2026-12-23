@@ -164,6 +164,82 @@ describe("Limiter per client", () => {
   });
 });
 
+describe("Limiter running cap", () => {
+  const started = (p: Promise<() => void>) => {
+    const call = { done: false, release: p };
+    p.then(
+      () => {
+        call.done = true;
+      },
+      // The test checks a rejection through `release`.
+      () => {},
+    );
+    return call;
+  };
+
+  it("leaves a slot to others and starts its own waiters in turn", async () => {
+    const l = new Limiter(limits({ maxConcurrent: 2, maxQueue: 3 }));
+    const first = await l.acquire("a", 1000);
+    const second = started(l.acquire("a", 1000));
+    const third = started(l.acquire("a", 1000));
+    const other = await l.acquire("b", 1000);
+    other();
+    await sleep(5);
+    expect([second.done, third.done]).toEqual([false, false]);
+    first();
+    await sleep(5);
+    expect([second.done, third.done]).toEqual([true, false]);
+    (await second.release)();
+    (await third.release)();
+  });
+
+  it("passes a freed slot over a waiter at its cap", async () => {
+    const l = new Limiter(limits({ maxConcurrent: 2, maxQueue: 3 }));
+    await l.acquire("a", 1000);
+    const b = await l.acquire("b", 1000);
+    const ctl = new AbortController();
+    const a = started(l.acquire("a", 1000, ctl.signal));
+    const c = started(l.acquire("c", 1000));
+    b();
+    await sleep(5);
+    expect([a.done, c.done]).toEqual([false, true]);
+    (await c.release)();
+    await sleep(5);
+    // `c` has left, but `a` is still at its cap: the slot stays free.
+    expect(a.done).toBe(false);
+    await l.acquire("d", 1000);
+    ctl.abort();
+    await expect(a.release).rejects.toThrow(/cancelled/i);
+  });
+
+  it("runs one call of an address with a single slot", async () => {
+    const l = new Limiter(limits({ maxConcurrent: 1, maxQueue: 1 }));
+    const first = await l.acquire("a", 1000);
+    const second = started(l.acquire("a", 1000));
+    await sleep(5);
+    expect(second.done).toBe(false);
+    first();
+    (await second.release)();
+  });
+
+  it("does not cap with the slot limit off", async () => {
+    const l = new Limiter(limits({ maxConcurrent: 0 }));
+    await Promise.all([1, 2, 3].map(() => l.acquire("a", 1000)));
+  });
+
+  it("forgets a cancelled or timed out waiter", async () => {
+    const l = new Limiter(limits({ maxConcurrent: 2, maxQueue: 1 }));
+    const first = await l.acquire("a", 1000);
+    const ctl = new AbortController();
+    const waiting = l.acquire("a", 1000, ctl.signal);
+    ctl.abort();
+    await expect(waiting).rejects.toThrow(/cancelled/i);
+    await expect(l.acquire("a", 10)).rejects.toThrow(/timed out/i);
+    first();
+    await l.acquire("a", 1000);
+  });
+});
+
 describe("resolveClient", () => {
   it("uses the connection address by default and ignores the header", () => {
     expect(resolveClient("10.0.0.2", "203.0.113.9", 0)).toBe("10.0.0.2");
@@ -206,6 +282,19 @@ describe("resolveClient", () => {
   it("falls back to the connection address without a usable header", () => {
     expect(resolveClient("10.0.0.1", undefined, 1)).toBe("10.0.0.1");
     expect(resolveClient("10.0.0.1", " ", 1)).toBe("10.0.0.1");
+  });
+
+  it("drops brackets and a port from the forwarded entry", () => {
+    const from = (entry: string) => resolveClient("10.0.0.1", entry, 1);
+    expect(from("1.2.3.4:5678")).toBe("1.2.3.4");
+    expect(from("[2001:db8::1]:443")).toBe("2001:db8:0:0::/64");
+    expect(from("[2001:db8::1]")).toBe("2001:db8:0:0::/64");
+    expect(from("::ffff:1.2.3.4")).toBe("::ffff:1.2.3.4");
+  });
+
+  it("falls back to the connection address for an entry that is no address", () => {
+    expect(resolveClient("10.0.0.1", "unknown", 1)).toBe("10.0.0.1");
+    expect(resolveClient("10.0.0.1", "example.com:80", 1)).toBe("10.0.0.1");
   });
 
   it("groups IPv6 addresses of one /64 and keeps IPv4 as is", () => {

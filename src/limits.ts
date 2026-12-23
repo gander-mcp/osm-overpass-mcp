@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { isIPv6 } from "node:net";
+import { isIP, isIPv6 } from "node:net";
 import type { Config } from "./config.ts";
 
 /** Address of the client whose HTTP request is being served. */
@@ -23,7 +23,8 @@ function subnet(address: string): string {
  * The client address: the connection's, or with `trustProxy` proxies in front the entry that
  * many places from the right of `X-Forwarded-For`. Each proxy appends the address it saw, so
  * that entry was added by the first trusted proxy; entries left of it come from the client
- * and can be forged. A shorter header falls back to the connection address.
+ * and can be forged. Brackets and a port are dropped; a shorter header, or an entry that is
+ * no IP address, falls back to the connection address.
  */
 export function resolveClient(
   connection: string | undefined,
@@ -31,8 +32,11 @@ export function resolveClient(
   trustProxy: number,
 ): string | undefined {
   const entries = trustProxy > 0 ? (forwardedFor?.split(",") ?? []) : [];
-  const forwarded = entries[entries.length - trustProxy]?.trim();
-  const address = forwarded || connection;
+  const forwarded = entries[entries.length - trustProxy]
+    ?.trim()
+    // `[v6]`, `[v6]:port` and `v4:port`; a bare IPv6 address has more than one colon.
+    .replace(/^\[(.*)\](?::\d+)?$|^([^:]*):\d+$/, "$1$2");
+  const address = forwarded && isIP(forwarded) ? forwarded : connection;
   return address && subnet(address);
 }
 
@@ -41,12 +45,15 @@ export class LimitedError extends Error {}
 
 /**
  * Limits for HTTP tool calls: slots across all clients (with a bounded wait queue),
- * and per client address a cap on calls in progress and a minimum interval.
+ * and per client address a cap on calls in progress, a cap on running calls that leaves
+ * one slot to others, and a minimum interval.
  * State lives in this process only.
  */
 export class Limiter {
   #active = 0;
-  #queue: Array<() => void> = [];
+  #queue: Array<{ key: string; turn: () => void }> = [];
+  /** Slots taken, per client. */
+  #running = new Map<string, number>();
   #last = new Map<string, number>();
   /** Calls running or waiting, per client. */
   #held = new Map<string, number>();
@@ -96,7 +103,7 @@ export class Limiter {
       else this.#held.delete(key);
     };
     try {
-      const release = await this.#slot(timeoutMs, signal);
+      const release = await this.#slot(key, timeoutMs, signal);
       let done = false;
       return () => {
         if (done) return;
@@ -113,12 +120,27 @@ export class Limiter {
     }
   }
 
-  #slot(timeoutMs: number, signal?: AbortSignal): Promise<() => void> {
+  /** One slot less than there are, so that one client cannot take them all. */
+  #mayRun(key: string): boolean {
+    const cap = Math.max(1, this.#limits.maxConcurrent - 1);
+    return (this.#running.get(key) ?? 0) < cap;
+  }
+
+  #take(key: string): void {
+    this.#running.set(key, (this.#running.get(key) ?? 0) + 1);
+  }
+
+  #slot(
+    key: string,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<() => void> {
     const { maxConcurrent, maxQueue } = this.#limits;
     if (maxConcurrent === 0) return Promise.resolve(() => {});
-    if (this.#active < maxConcurrent) {
+    if (this.#active < maxConcurrent && this.#mayRun(key)) {
       this.#active++;
-      return Promise.resolve(this.#releaser());
+      this.#take(key);
+      return Promise.resolve(this.#releaser(key));
     }
     if (this.#queue.length >= maxQueue) {
       return Promise.reject(
@@ -128,7 +150,7 @@ export class Limiter {
     return new Promise((resolve, reject) => {
       const stop = (err: LimitedError) => {
         cleanup();
-        this.#queue.splice(this.#queue.indexOf(turn), 1);
+        this.#queue.splice(this.#queue.indexOf(waiter), 1);
         reject(err);
       };
       const onAbort = () =>
@@ -149,20 +171,29 @@ export class Limiter {
       // The releasing call hands its slot over, so `#active` stays as it is.
       const turn = () => {
         cleanup();
-        resolve(this.#releaser());
+        resolve(this.#releaser(key));
       };
-      this.#queue.push(turn);
+      const waiter = { key, turn };
+      this.#queue.push(waiter);
       if (signal?.aborted) onAbort();
       else signal?.addEventListener("abort", onAbort, { once: true });
     });
   }
 
   /** Call once per slot; `acquire` sees to that. */
-  #releaser(): () => void {
+  #releaser(key: string): () => void {
     return () => {
-      const next = this.#queue.shift();
-      if (next) next();
-      else this.#active--;
+      const left = (this.#running.get(key) ?? 1) - 1;
+      if (left) this.#running.set(key, left);
+      else this.#running.delete(key);
+      const i = this.#queue.findIndex((w) => this.#mayRun(w.key));
+      const [next] = i < 0 ? [] : this.#queue.splice(i, 1);
+      if (!next) {
+        this.#active--;
+        return;
+      }
+      this.#take(next.key);
+      next.turn();
     };
   }
 }
