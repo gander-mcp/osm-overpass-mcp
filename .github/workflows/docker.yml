@@ -29,6 +29,8 @@ concurrency:
 jobs:
   image:
     name: Build, Push and Attest
+    # A repository that calls this workflow would sign its image with this identity.
+    if: github.repository == 'gander-mcp/osm-overpass-mcp'
     runs-on: ubuntu-26.04
     permissions:
       contents: read

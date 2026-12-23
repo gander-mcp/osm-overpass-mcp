@@ -243,8 +243,12 @@ To verify the signature without the GitHub CLI:
 ```sh
 cosign verify ghcr.io/gander-mcp/osm-overpass-mcp:0.8.0 \
   --certificate-identity-regexp '^https://github\.com/gander-mcp/osm-overpass-mcp/\.github/workflows/docker\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository gander-mcp/osm-overpass-mcp
 ```
+
+Keep the last flag: without it, an image that another repository signed through
+this workflow passes too.
 
 To run unreleased code, build the image yourself from a clone:
 `docker build -t osm-overpass-mcp .`
