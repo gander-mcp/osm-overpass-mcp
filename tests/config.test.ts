@@ -112,6 +112,7 @@ describe("loadConfig", () => {
     expect(loadConfig({}).limits).toEqual({
       maxConcurrent: 2,
       maxQueue: 16,
+      maxPerClient: 4,
       ipIntervalMs: 0,
       trustProxy: 0,
     });
@@ -126,12 +127,14 @@ describe("loadConfig", () => {
     const { limits } = loadConfig({
       OVERPASS_MCP_MAX_CONCURRENT: "2",
       OVERPASS_MCP_MAX_QUEUE: " ",
+      OVERPASS_MCP_MAX_PER_CLIENT: "0",
       OVERPASS_MCP_IP_INTERVAL_MS: "2000",
       OVERPASS_MCP_TRUST_PROXY: "true",
     });
     expect(limits).toEqual({
       maxConcurrent: 2,
       maxQueue: 16,
+      maxPerClient: 0,
       ipIntervalMs: 2000,
       trustProxy: 1,
     });
@@ -151,6 +154,7 @@ describe("loadConfig", () => {
   for (const [name, value] of [
     ["OVERPASS_MCP_MAX_CONCURRENT", "abc"],
     ["OVERPASS_MCP_MAX_QUEUE", "-1"],
+    ["OVERPASS_MCP_MAX_PER_CLIENT", "-1"],
     ["OVERPASS_MCP_IP_INTERVAL_MS", "1.5"],
     ["OVERPASS_MCP_TRUST_PROXY", "yes"],
     ["OVERPASS_MCP_TRUST_PROXY", "-1"],

@@ -30,6 +30,8 @@ export interface Config {
     maxConcurrent: number;
     /** Calls allowed to wait for a free slot. */
     maxQueue: number;
+    /** Calls of one client address running or waiting at once. */
+    maxPerClient: number;
     /** Minimum time between accepted calls of one client address. */
     ipIntervalMs: number;
     /** Proxies in front of the server; the client is that many entries from the right of `X-Forwarded-For`. */
@@ -125,6 +127,13 @@ export function loadConfig(env: Env = process.env): Config {
         MAX_LIMIT,
       ),
       maxQueue: intFromEnv(env, "OVERPASS_MCP_MAX_QUEUE", 16, 0, MAX_LIMIT),
+      maxPerClient: intFromEnv(
+        env,
+        "OVERPASS_MCP_MAX_PER_CLIENT",
+        4,
+        0,
+        MAX_LIMIT,
+      ),
       ipIntervalMs: intFromEnv(
         env,
         "OVERPASS_MCP_IP_INTERVAL_MS",

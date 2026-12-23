@@ -6,6 +6,7 @@ import { LimitedError, Limiter, resolveClient } from "../src/limits.ts";
 const limits = (over: Partial<ConstructorParameters<typeof Limiter>[0]>) => ({
   maxConcurrent: 0,
   maxQueue: 0,
+  maxPerClient: 0,
   ipIntervalMs: 0,
   trustProxy: 0,
   ...over,
@@ -118,10 +119,48 @@ describe("Limiter interval", () => {
     await expect(l.acquire("a", 1000)).rejects.toThrow(/too many requests/i);
   });
 
-  it("ignores a call with no known address", async () => {
+  it("shares one interval between calls with no known address", async () => {
     const l = new Limiter(limits({ ipIntervalMs: 2000 }));
     await l.acquire(undefined, 1000);
+    await expect(l.acquire(undefined, 1000)).rejects.toThrow(LimitedError);
+  });
+});
+
+describe("Limiter per client", () => {
+  const capped = (over = {}) =>
+    new Limiter(limits({ maxPerClient: 1, ...over }));
+
+  it("refuses over the cap, serves another address, frees on release", async () => {
+    const l = capped();
+    const release = await l.acquire("a", 1000);
+    await expect(l.acquire("a", 1000)).rejects.toThrow(/in progress/);
+    await l.acquire("b", 1000);
+    release();
+    release();
+    await l.acquire("a", 1000);
+    await expect(l.acquire("a", 1000)).rejects.toThrow(LimitedError);
+  });
+
+  it("counts waiting calls and forgets cancelled, timed out and busy ones", async () => {
+    const l = capped({ maxConcurrent: 1, maxQueue: 1, maxPerClient: 1 });
+    const release = await l.acquire("x", 1000);
+    const ctl = new AbortController();
+    const waiting = l.acquire("a", 1000, ctl.signal);
+    await expect(l.acquire("a", 1000)).rejects.toThrow(/in progress/);
+    // The queue is full for `b`, and it stays unheld.
+    await expect(l.acquire("b", 1000)).rejects.toThrow(/busy/);
+    await expect(l.acquire("b", 1000)).rejects.toThrow(/busy/);
+    ctl.abort();
+    await expect(waiting).rejects.toThrow(/cancelled/);
+    await expect(l.acquire("a", 10)).rejects.toThrow(/timed out/i);
+    release();
+    await l.acquire("a", 1000);
+  });
+
+  it("shares one cap between calls with no known address", async () => {
+    const l = capped();
     await l.acquire(undefined, 1000);
+    await expect(l.acquire(undefined, 1000)).rejects.toThrow(LimitedError);
   });
 });
 

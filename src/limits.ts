@@ -40,13 +40,16 @@ export function resolveClient(
 export class LimitedError extends Error {}
 
 /**
- * Limits for HTTP tool calls: slots across all clients (with a bounded wait queue)
- * and a minimum interval per client address. State lives in this process only.
+ * Limits for HTTP tool calls: slots across all clients (with a bounded wait queue),
+ * and per client address a cap on calls in progress and a minimum interval.
+ * State lives in this process only.
  */
 export class Limiter {
   #active = 0;
   #queue: Array<() => void> = [];
   #last = new Map<string, number>();
+  /** Calls running or waiting, per client. */
+  #held = new Map<string, number>();
   #limits: Config["limits"];
 
   constructor(limits: Config["limits"]) {
@@ -59,32 +62,53 @@ export class Limiter {
     timeoutMs: number,
     signal?: AbortSignal,
   ): Promise<() => void> {
-    const { ipIntervalMs } = this.#limits;
-    const counted = ipIntervalMs > 0 && client !== undefined;
+    const { ipIntervalMs, maxPerClient } = this.#limits;
+    // Calls without an address share one key, so that none of them is exempt.
+    const key = client ?? "unknown";
+    const held = this.#held.get(key) ?? 0;
+    if (maxPerClient > 0 && held >= maxPerClient) {
+      throw new LimitedError(
+        "Too many calls from your address in progress; wait for one to finish.",
+      );
+    }
     // Monotonic: a wall clock set back would break the time order of the entries.
     const now = performance.now();
-    if (counted) {
+    if (ipIntervalMs > 0) {
       // Expired entries go first, so the map holds only clients seen within the interval.
       // Entries are in insertion order, which is time order: stop at the first live one.
       for (const [address, at] of this.#last) {
         if (now - at < ipIntervalMs) break;
         this.#last.delete(address);
       }
-      const at = this.#last.get(client);
+      const at = this.#last.get(key);
       if (at !== undefined) {
         const seconds = Math.ceil((at + ipIntervalMs - now) / 1000);
         throw new LimitedError(
           `Too many requests from your address; retry in ${seconds} s.`,
         );
       }
-      this.#last.set(client, now);
+      this.#last.set(key, now);
     }
+    this.#held.set(key, held + 1);
+    const leave = () => {
+      const left = (this.#held.get(key) ?? 1) - 1;
+      if (left) this.#held.set(key, left);
+      else this.#held.delete(key);
+    };
     try {
-      return await this.#slot(timeoutMs, signal);
+      const release = await this.#slot(timeoutMs, signal);
+      let done = false;
+      return () => {
+        if (done) return;
+        done = true;
+        leave();
+        release();
+      };
     } catch (err) {
+      leave();
       // A refused call was not accepted, so it must not hold back the next one.
       // A newer call of this address may own the entry by now; leave that one.
-      if (counted && this.#last.get(client) === now) this.#last.delete(client);
+      if (this.#last.get(key) === now) this.#last.delete(key);
       throw err;
     }
   }
@@ -133,11 +157,9 @@ export class Limiter {
     });
   }
 
+  /** Call once per slot; `acquire` sees to that. */
   #releaser(): () => void {
-    let done = false;
     return () => {
-      if (done) return;
-      done = true;
       const next = this.#queue.shift();
       if (next) next();
       else this.#active--;

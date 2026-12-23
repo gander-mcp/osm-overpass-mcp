@@ -51,7 +51,9 @@ function main() {
   const { host, port, path, allowedHosts } = config.http;
   const { limits } = config;
   const limiter =
-    limits.maxConcurrent > 0 || limits.ipIntervalMs > 0
+    limits.maxConcurrent > 0 ||
+    limits.maxPerClient > 0 ||
+    limits.ipIntervalMs > 0
       ? new Limiter(limits)
       : undefined;
   const handler = createMcpHandler(() => createServer(config, limiter));

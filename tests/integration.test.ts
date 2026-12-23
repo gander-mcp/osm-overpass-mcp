@@ -398,7 +398,12 @@ describe("http default limits", () => {
       OVERPASS_MCP_HOST: "127.0.0.1",
       OVERPASS_MCP_PORT: String(port),
     };
-    for (const name of ["MAX_CONCURRENT", "MAX_QUEUE", "IP_INTERVAL_MS"]) {
+    for (const name of [
+      "MAX_CONCURRENT",
+      "MAX_QUEUE",
+      "MAX_PER_CLIENT",
+      "IP_INTERVAL_MS",
+    ]) {
       delete env[`OVERPASS_MCP_${name}`];
     }
     const proc = spawn("node", [BUNDLE, "--transport", "http"], {
@@ -427,9 +432,9 @@ describe("http default limits", () => {
       });
       const body = await reply.text();
       expect(peak).toBe(2);
-      // 2 running and 16 queued; the other 2 are refused.
-      expect(total).toBe(18);
-      expect(body.match(/server is busy/g)).toHaveLength(2);
+      // One address: 2 running and 2 queued; the other 16 are refused.
+      expect(total).toBe(4);
+      expect(body.match(/calls from your address/g)).toHaveLength(16);
     } finally {
       proc.kill();
       stub.closeAllConnections();
