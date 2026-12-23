@@ -64,10 +64,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          read -r RUN_ID SHA < <(gh run list --workflow publish.yml --branch "release/$VERSION" \
-            --status success --limit 1 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"') || true
           # HEAD^2 is the merged branch head: it must be exactly what was staged
-          if [ -z "$SHA" ] || [ "$SHA" != "$(git rev-parse -q --verify 'HEAD^2')" ]; then
+          MERGED=$(git rev-parse -q --verify 'HEAD^2') || true
+          # Only a manually started run of that commit counts, not one a pull request can trigger
+          read -r RUN_ID SHA < <(gh run list --workflow publish.yml --branch "release/$VERSION" \
+            --event workflow_dispatch --commit "$MERGED" \
+            --status success --limit 1 --json databaseId,headSha --jq '.[] | "\(.databaseId) \(.headSha)"') || true
+          if [ -z "$SHA" ] || [ "$SHA" != "$MERGED" ]; then
             echo "::error::release/$VERSION was not merged with a merge commit, or has no successful Publish run for its last commit."
             exit 1
           fi
