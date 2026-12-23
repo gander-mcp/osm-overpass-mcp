@@ -1,7 +1,13 @@
+import { EventEmitter } from "node:events";
 import { describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "expect";
-import { LimitedError, Limiter, resolveClient } from "../src/limits.ts";
+import {
+  capConnections,
+  LimitedError,
+  Limiter,
+  resolveClient,
+} from "../src/limits.ts";
 
 const limits = (over: Partial<ConstructorParameters<typeof Limiter>[0]>) => ({
   maxConcurrent: 0,
@@ -384,5 +390,53 @@ describe("Limiter queue", () => {
     await expect(l.acquire("a", 1000)).rejects.toThrow(/busy/);
     first();
     (await other)();
+  });
+});
+
+describe("capConnections", () => {
+  const setup = (trustProxy = 0) => {
+    const server = new EventEmitter();
+    capConnections(server, trustProxy);
+    return (remoteAddress: string) => {
+      const socket = Object.assign(new EventEmitter(), {
+        remoteAddress,
+        destroyed: false,
+        destroy() {
+          socket.destroyed = true;
+          socket.emit("close");
+        },
+      });
+      server.emit("connection", socket);
+      return socket;
+    };
+  };
+  const many = <T>(n: number, open: () => T) => Array.from({ length: n }, open);
+
+  it("closes the 33rd connection of one address, not another's", () => {
+    const connect = setup();
+    const held = many(32, () => connect("203.0.113.9"));
+    expect(held.some((s) => s.destroyed)).toBe(false);
+    expect(connect("203.0.113.9").destroyed).toBe(true);
+    expect(connect("198.51.100.4").destroyed).toBe(false);
+    // The refused one freed nothing; a closed one does.
+    expect(connect("203.0.113.9").destroyed).toBe(true);
+    held[0]?.emit("close");
+    expect(connect("203.0.113.9").destroyed).toBe(false);
+  });
+
+  it("counts an IPv6 /64 as one client", () => {
+    const connect = setup();
+    many(32, () => connect("2001:db8::1"));
+    expect(connect("2001:db8::2").destroyed).toBe(true);
+    expect(connect("2001:db8:0:1::1").destroyed).toBe(false);
+  });
+
+  it("exempts loopback and caps nothing behind a trusted proxy", () => {
+    const connect = setup();
+    for (const address of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
+      expect(many(100, () => connect(address)).at(-1)?.destroyed).toBe(false);
+    }
+    const proxied = setup(1);
+    expect(many(100, () => proxied("10.0.0.2")).at(-1)?.destroyed).toBe(false);
   });
 });

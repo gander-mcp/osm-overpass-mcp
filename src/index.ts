@@ -10,7 +10,12 @@ import {
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadConfig } from "./config.ts";
 import { landingPage } from "./landing.ts";
-import { clientAddress, Limiter, resolveClient } from "./limits.ts";
+import {
+  capConnections,
+  clientAddress,
+  Limiter,
+  resolveClient,
+} from "./limits.ts";
 import { createServer } from "./server.ts";
 
 const TRANSPORTS = ["stdio", "http"] as const;
@@ -119,6 +124,7 @@ function main() {
     },
   );
   server.maxConnections = MAX_CONNECTIONS;
+  capConnections(server, limits.trustProxy);
 }
 
 main();

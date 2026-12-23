@@ -210,9 +210,13 @@ The server also has fixed limits, for every request:
 
 - A request body over 256 KiB gets `413`.
 - `subscriptions/listen` is refused: the server publishes no change events.
-- At most 256 connections are open at once; more are closed. Limit connections
-  per client at the proxy, or one client can take them all, the health check
-  included.
+- At most 256 connections are open at once; more are closed.
+- With `OVERPASS_MCP_TRUST_PROXY` at 0, one client address (an IPv6 /64) holds at
+  most 32 of them; loopback addresses are exempt. Behind a proxy, set the
+  variable: otherwise all clients share the proxy's 32. Docker's userland proxy
+  can also show every client as one bridge address. With a trusted proxy there is
+  no such cap, so limit open requests per client at the proxy. Many addresses can
+  still fill all 256.
 - A request not fully received within 30 seconds closes its connection. A tool
   call may take longer than that.
 - A response still open 30 seconds after `OVERPASS_TIMEOUT_MS` has passed

@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { isIP, isIPv6 } from "node:net";
+import type { EventEmitter } from "node:events";
+import { BlockList, isIP, isIPv6, type Socket } from "node:net";
 import type { Config } from "./config.ts";
 
 /** Address of the client whose HTTP request is being served. */
@@ -40,6 +41,40 @@ export function resolveClient(
     .replace(/^\[(.*)\](?::\d+)?$|^([^:]*):\d+$/, "$1$2");
   const address = forwarded && isIP(forwarded) ? forwarded : connection;
   return address && subnet(address);
+}
+
+const MAX_CONNECTIONS_PER_CLIENT = 32;
+
+/** The health check and a proxy on the same host connect from here. */
+const loopback = new BlockList();
+loopback.addSubnet("127.0.0.0", 8);
+loopback.addAddress("::1", "ipv6");
+
+/**
+ * Without a trusted proxy each connection address is a client: close its connections over
+ * the cap. Behind a proxy they all have the proxy's address, so there is no cap.
+ */
+export function capConnections(server: EventEmitter, trustProxy: number): void {
+  if (trustProxy > 0) return;
+  const open = new Map<string, number>();
+  server.on("connection", (socket: Socket) => {
+    const address = socket.remoteAddress;
+    // No address: the peer is gone already.
+    if (!address) return;
+    if (loopback.check(address, isIPv6(address) ? "ipv6" : "ipv4")) return;
+    const key = subnet(address);
+    const count = open.get(key) ?? 0;
+    if (count >= MAX_CONNECTIONS_PER_CLIENT) {
+      socket.destroy();
+      return;
+    }
+    open.set(key, count + 1);
+    socket.once("close", () => {
+      const left = (open.get(key) ?? 1) - 1;
+      if (left) open.set(key, left);
+      else open.delete(key);
+    });
+  });
 }
 
 /** A call refused by a limit; the message is meant for the caller. */
