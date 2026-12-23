@@ -385,6 +385,8 @@ configs:
           set $$upstream http://osm-overpass-mcp:3000;
           proxy_pass $$upstream;
           proxy_http_version 1.1;
+          # nginx does not add it by itself; a client's own value must not pass as the address.
+          proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
           proxy_set_header Host $$host;
           proxy_set_header X-Forwarded-Proto $$scheme;
           # Pass streamed responses through at once.
