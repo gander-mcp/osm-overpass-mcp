@@ -33,9 +33,10 @@ services:
       OVERPASS_MCP_HOST: 0.0.0.0
       # Rejects other Host and Origin names (DNS rebinding).
       OVERPASS_MCP_ALLOWED_HOSTS: localhost,127.0.0.1
-      # Client limits, off by default (see the usage docs):
+      # Client limits (see the usage docs). Concurrency defaults, 0 means no limit:
       # OVERPASS_MCP_MAX_CONCURRENT: 2
-      # OVERPASS_MCP_MAX_QUEUE: 4
+      # OVERPASS_MCP_MAX_QUEUE: 16
+      # Off unless set:
       # OVERPASS_MCP_IP_INTERVAL_MS: 2000
       # OVERPASS_MCP_TRUST_PROXY: 1  # proxies in front; only if they add X-Forwarded-For
     volumes:

@@ -375,6 +375,69 @@ describe("transport selection", () => {
   });
 });
 
+describe("http default limits", () => {
+  it("runs at most 2 upstream requests at once for one batch", async () => {
+    let active = 0;
+    let peak = 0;
+    let total = 0;
+    const stub = createServer(async (req, res) => {
+      total++;
+      peak = Math.max(peak, ++active);
+      await text(req);
+      // Long enough for an unlimited server to pile the calls up.
+      await sleep(50);
+      active--;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(fixture));
+    });
+    const stubPort = await listen(stub);
+    const port = await freePort();
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      OVERPASS_ENDPOINT: `http://127.0.0.1:${stubPort}/api/interpreter`,
+      OVERPASS_MCP_HOST: "127.0.0.1",
+      OVERPASS_MCP_PORT: String(port),
+    };
+    for (const name of ["MAX_CONCURRENT", "MAX_QUEUE", "IP_INTERVAL_MS"]) {
+      delete env[`OVERPASS_MCP_${name}`];
+    }
+    const proc = spawn("node", [BUNDLE, "--transport", "http"], {
+      env,
+      stdio: "ignore",
+    });
+    const url = new URL(`http://127.0.0.1:${port}/mcp`);
+    try {
+      await waitForHttp(url);
+      const calls = Array.from({ length: 20 }, (_, id) => ({
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: {
+          name: "overpass_query",
+          arguments: { query: "node(1);out;" },
+        },
+      }));
+      const reply = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify(calls),
+      });
+      const body = await reply.text();
+      expect(peak).toBe(2);
+      // 2 running and 16 queued; the other 2 are refused.
+      expect(total).toBe(18);
+      expect(body.match(/server is busy/g)).toHaveLength(2);
+    } finally {
+      proc.kill();
+      stub.closeAllConnections();
+      stub.close();
+    }
+  });
+});
+
 describe("allowed hosts on a non-loopback bind", () => {
   // Spawn the HTTP server on 0.0.0.0 and report the status for given headers.
   async function withHttpServer(

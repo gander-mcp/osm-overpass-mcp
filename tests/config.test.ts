@@ -108,13 +108,18 @@ describe("loadConfig", () => {
     );
   });
 
-  it("leaves client limits off by default", () => {
+  it("limits concurrency by default", () => {
     expect(loadConfig({}).limits).toEqual({
-      maxConcurrent: 0,
-      maxQueue: 0,
+      maxConcurrent: 2,
+      maxQueue: 16,
       ipIntervalMs: 0,
       trustProxy: 0,
     });
+  });
+
+  it("turns the concurrency limit off with 0", () => {
+    const { limits } = loadConfig({ OVERPASS_MCP_MAX_CONCURRENT: "0" });
+    expect(limits.maxConcurrent).toBe(0);
   });
 
   it("reads client limits, treating blank as unset", () => {
@@ -126,7 +131,7 @@ describe("loadConfig", () => {
     });
     expect(limits).toEqual({
       maxConcurrent: 2,
-      maxQueue: 0,
+      maxQueue: 16,
       ipIntervalMs: 2000,
       trustProxy: 1,
     });

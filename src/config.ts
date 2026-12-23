@@ -120,11 +120,11 @@ export function loadConfig(env: Env = process.env): Config {
       maxConcurrent: intFromEnv(
         env,
         "OVERPASS_MCP_MAX_CONCURRENT",
-        0,
+        2,
         0,
         MAX_LIMIT,
       ),
-      maxQueue: intFromEnv(env, "OVERPASS_MCP_MAX_QUEUE", 0, 0, MAX_LIMIT),
+      maxQueue: intFromEnv(env, "OVERPASS_MCP_MAX_QUEUE", 16, 0, MAX_LIMIT),
       ipIntervalMs: intFromEnv(
         env,
         "OVERPASS_MCP_IP_INTERVAL_MS",

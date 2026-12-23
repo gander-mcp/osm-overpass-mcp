@@ -142,8 +142,8 @@ Environment variables, set in the `env` block of the MCP client configuration.
 | `OVERPASS_MCP_HOST` | `127.0.0.1` | HTTP transport bind address |
 | `OVERPASS_MCP_PORT` | `3000` | HTTP transport port |
 | `OVERPASS_MCP_ALLOWED_HOSTS` | loopback names | Comma-separated hostnames accepted in `Host` and `Origin` |
-| `OVERPASS_MCP_MAX_CONCURRENT` | `0` (off) | HTTP only: tool calls running against Overpass at once, all clients together |
-| `OVERPASS_MCP_MAX_QUEUE` | `0` | HTTP only: calls that may wait for a free slot; more are refused as busy |
+| `OVERPASS_MCP_MAX_CONCURRENT` | `2` | HTTP only: tool calls running against Overpass at once, all clients together; `0` turns the limit off |
+| `OVERPASS_MCP_MAX_QUEUE` | `16` | HTTP only: calls that may wait for a free slot; more are refused as busy |
 | `OVERPASS_MCP_IP_INTERVAL_MS` | `0` (off) | HTTP only: minimum time between tool calls of one client address |
 | `OVERPASS_MCP_TRUST_PROXY` | `0` (off) | HTTP only: number of proxies in front of the server; the client is that many entries from the right of `X-Forwarded-For` (`true` means 1) |
 
@@ -172,13 +172,15 @@ domain in the list too. Other names get `403`.
 use it, unless the proxy or tunnel restricts access.
 
 All users of your server share its one address towards Overpass, which limits
-requests per address. The server can limit its clients itself; all limits are
-off by default and count only tool calls (the handshake and listing are never
-limited):
+requests per address. The server can limit its clients itself; the limits count
+only tool calls (the handshake and listing are never limited). The concurrency
+limit is on by default, the interval per address is off:
 
-- `OVERPASS_MCP_MAX_CONCURRENT` caps the calls that run at once. Extra calls wait
-  in a queue of `OVERPASS_MCP_MAX_QUEUE`, and the wait counts against
-  `OVERPASS_TIMEOUT_MS`. A full queue gets a "busy" error at once.
+- `OVERPASS_MCP_MAX_CONCURRENT` (default 2) caps the calls that run at once.
+  Extra calls wait in a queue of `OVERPASS_MCP_MAX_QUEUE` (default 16), and the
+  wait counts against `OVERPASS_TIMEOUT_MS`. A full queue gets a "busy" error at
+  once. With your own Overpass instance you can raise both, or set
+  `OVERPASS_MCP_MAX_CONCURRENT=0` to remove the limit.
 - `OVERPASS_MCP_IP_INTERVAL_MS` refuses a call that comes sooner than this after
   the last accepted call of the same address, with the seconds to wait.
 - Behind a proxy every client has the proxy's address, so they would all share
