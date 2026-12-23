@@ -67,6 +67,17 @@ function intFromEnv(
   return n;
 }
 
+/** Rejects a URL `fetch` cannot use; the value is not echoed, it may hold a password. */
+function endpointFromEnv(raw: string): string {
+  const url = URL.parse(raw);
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) {
+    throw new Error(
+      "OVERPASS_ENDPOINT must be an http(s) URL without a user name or password",
+    );
+  }
+  return raw;
+}
+
 /** A proxy count; `true` and `false` are kept as 1 and 0. */
 function proxiesFromEnv(env: Env, name: string): number {
   const raw = env[name]?.trim().toLowerCase();
@@ -78,7 +89,7 @@ function proxiesFromEnv(env: Env, name: string): number {
 /** Resolve runtime configuration from environment variables, applying documented defaults. */
 export function loadConfig(env: Env = process.env): Config {
   return {
-    endpoint: env.OVERPASS_ENDPOINT || DEFAULT_ENDPOINT,
+    endpoint: endpointFromEnv(env.OVERPASS_ENDPOINT || DEFAULT_ENDPOINT),
     userAgent: env.OVERPASS_USER_AGENT || DEFAULT_USER_AGENT,
     timeoutMs: intFromEnv(
       env,

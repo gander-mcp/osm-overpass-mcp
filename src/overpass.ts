@@ -78,6 +78,8 @@ export async function runQuery(
     try {
       const res = await fetchImpl(opts.endpoint, {
         method: "POST",
+        // A redirect could point anywhere, including inside the server's network.
+        redirect: "manual",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
           "User-Agent": opts.userAgent,
@@ -168,11 +170,10 @@ async function readBody(res: Response): Promise<string | undefined> {
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
-/** `fetch` hides the reason (refused, DNS, TLS) in `cause`. */
+/** `fetch` hides the reason in `cause`; only its code, as the message names the endpoint host. */
 function describeError(err: unknown): string {
   if (!(err instanceof Error)) return String(err);
-  const cause = err.cause as { message?: string; code?: string } | undefined;
-  const reason = cause?.message || cause?.code;
+  const reason = (err.cause as { code?: string } | undefined)?.code;
   return reason ? `${err.message}: ${reason}` : err.message;
 }
 

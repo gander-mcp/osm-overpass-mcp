@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import { createServer, type RequestListener } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 import { expect } from "expect";
 import {
@@ -133,6 +136,44 @@ describe("runQuery", () => {
     expect(res.kind).toBe("http_error");
     expect(res.raw).toContain("parse error");
   });
+
+  // Real servers: a faked `fetch` would never follow the redirect.
+  for (const status of [302, 307]) {
+    it(`returns http_error for HTTP ${status} without requesting the target`, async () => {
+      let reached = 0;
+      const listen = async (handler: RequestListener) => {
+        const server = createServer(handler).listen(0, "127.0.0.1");
+        await once(server, "listening");
+        const { port } = server.address() as AddressInfo;
+        return { server, url: `http://127.0.0.1:${port}/` };
+      };
+      const target = await listen((_req, res) => {
+        reached++;
+        res.end("internal");
+      });
+      const endpoint = await listen((_req, res) => {
+        res.writeHead(status, { Location: target.url }).end();
+      });
+      try {
+        const res = await runQuery("node(1);out;", {
+          ...baseOpts,
+          endpoint: endpoint.url,
+        });
+
+        expect(reached).toBe(0);
+        expect(res).toMatchObject({
+          ok: false,
+          kind: "http_error",
+          message: `Overpass returned HTTP ${status}`,
+        });
+      } finally {
+        for (const { server } of [target, endpoint]) {
+          server.closeAllConnections();
+          server.close();
+        }
+      }
+    });
+  }
 
   it("retries after Retry-After on 429 then succeeds", async () => {
     const slept: number[] = [];
@@ -391,7 +432,7 @@ describe("runQuery", () => {
   it("names the cause of a network failure", async () => {
     const fetchImpl = (async () => {
       throw new TypeError("fetch failed", {
-        cause: { code: "ECONNREFUSED" },
+        cause: { code: "ECONNREFUSED", message: "connect internal.host:80" },
       });
     }) as unknown as typeof fetch;
 

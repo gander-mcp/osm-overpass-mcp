@@ -135,7 +135,7 @@ Environment variables, set in the `env` block of the MCP client configuration.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `OVERPASS_ENDPOINT` | `https://overpass-api.de/api/interpreter` | Full interpreter URL |
+| `OVERPASS_ENDPOINT` | `https://overpass-api.de/api/interpreter` | Full interpreter URL, `http` or `https`, without a user name or password. Redirects are not followed, so set the final URL |
 | `OVERPASS_USER_AGENT` | `osm-overpass-mcp/<version> (+repository URL)` | `User-Agent` of every request |
 | `OVERPASS_TIMEOUT_MS` | `55000` | Time limit per tool call, retries included |
 | `OVERPASS_MAX_RETRIES` | `3` | Retries on HTTP 429, 502 or 504 |

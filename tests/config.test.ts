@@ -20,6 +20,18 @@ describe("loadConfig", () => {
     expect(cfg.endpoint).toBe("https://overpass.kumi.systems/api/interpreter");
   });
 
+  it("rejects an unusable endpoint without echoing it", () => {
+    for (const value of [
+      "https://user:s3cret@overpass.example/api",
+      "ftp://overpass.example",
+      "overpass.example",
+    ]) {
+      expect(() => loadConfig({ OVERPASS_ENDPOINT: value })).toThrow(
+        /^OVERPASS_ENDPOINT must be an http\(s\) URL without a user name or password$/,
+      );
+    }
+  });
+
   it("honors user-agent, timeout, retries and http overrides", () => {
     const cfg = loadConfig({
       OVERPASS_USER_AGENT: "my-agent/9",
