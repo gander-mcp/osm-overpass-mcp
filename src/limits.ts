@@ -61,11 +61,14 @@ export class Limiter {
   ): Promise<() => void> {
     const { ipIntervalMs } = this.#limits;
     const counted = ipIntervalMs > 0 && client !== undefined;
+    // Monotonic: a wall clock set back would break the time order of the entries.
+    const now = performance.now();
     if (counted) {
-      const now = Date.now();
       // Expired entries go first, so the map holds only clients seen within the interval.
+      // Entries are in insertion order, which is time order: stop at the first live one.
       for (const [address, at] of this.#last) {
-        if (now - at >= ipIntervalMs) this.#last.delete(address);
+        if (now - at < ipIntervalMs) break;
+        this.#last.delete(address);
       }
       const at = this.#last.get(client);
       if (at !== undefined) {
@@ -80,7 +83,8 @@ export class Limiter {
       return await this.#slot(timeoutMs, signal);
     } catch (err) {
       // A refused call was not accepted, so it must not hold back the next one.
-      if (counted) this.#last.delete(client);
+      // A newer call of this address may own the entry by now; leave that one.
+      if (counted && this.#last.get(client) === now) this.#last.delete(client);
       throw err;
     }
   }

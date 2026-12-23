@@ -103,6 +103,21 @@ describe("Limiter interval", () => {
     await l.acquire("b", 1000);
   });
 
+  it("keeps the newer interval when an older queued call is cancelled", async () => {
+    const l = new Limiter(
+      limits({ maxConcurrent: 1, maxQueue: 2, ipIntervalMs: 300 }),
+    );
+    await l.acquire("b", 1000);
+    const ctl = new AbortController();
+    const old = l.acquire("a", 5000, ctl.signal);
+    await sleep(350);
+    // Queued too, and counted: the interval of the first call has passed.
+    l.acquire("a", 50).catch(() => {});
+    ctl.abort();
+    await expect(old).rejects.toThrow(/cancelled/i);
+    await expect(l.acquire("a", 1000)).rejects.toThrow(/too many requests/i);
+  });
+
   it("ignores a call with no known address", async () => {
     const l = new Limiter(limits({ ipIntervalMs: 2000 }));
     await l.acquire(undefined, 1000);
