@@ -7,8 +7,7 @@ with geometry is shown on a
 [map](https://gander-mcp.github.io/osm-overpass-mcp/usage.html#map-view), which
 loads tiles from `tile.openstreetmap.org`.
 
-Add it to Claude Code (requires Node.js >= 26, or Bun: use `bunx --bun` instead of
-`npx -y`):
+Add it to Claude Code (requires Node.js >= 26):
 
 ```sh
 claude mcp add overpass -- npx -y @gander-mcp/osm-overpass-mcp

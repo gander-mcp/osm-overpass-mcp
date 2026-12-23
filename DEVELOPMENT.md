@@ -98,7 +98,9 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
 To publish an image again, run `Docker` on its tag
 (`gh workflow run docker.yml --ref vX.Y.Z`). To build that tag with the workflow
 from a branch, run
-`gh workflow run docker.yml --ref <branch> -f version=X.Y.Z`. After the first
+`gh workflow run docker.yml --ref <branch> -f version=X.Y.Z`. Such an image is
+signed as that branch, so the `cosign verify` command in the usage docs, which
+accepts `main` and release tags only, rejects it. After the first
 push, make the package public in its GitHub settings.
 
 An approved npm version cannot be replaced. If the PR then cannot be merged
@@ -131,10 +133,6 @@ Start a new run to try again: a re-run keeps the number, which npm refuses.
 Required setup: a second Trusted Publisher on `@gander-mcp/osm-overpass-mcp`
 (`gander-mcp/osm-overpass-mcp`, `preview.yml`, staged publishing only). Do not allow
 direct publishing: anyone who can push can edit `preview.yml` on a branch.
-
-Moving from the old `rc.yml` (once, by hand): add the Trusted Publisher for `preview.yml`,
-run `Preview` once, then remove the one for `rc.yml`. The old `-rc.N` versions and the
-`next` tag stay on npm; drop the tag with `npm dist-tag rm @gander-mcp/osm-overpass-mcp next`.
 
 ### Blocked outbound traffic
 

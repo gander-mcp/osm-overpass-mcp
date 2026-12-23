@@ -8,8 +8,7 @@ queries. [Source on GitHub](https://github.com/gander-mcp/osm-overpass-mcp).
 
 ## Install
 
-Requires **Node.js >= 26** or **Bun** (use `bunx --bun` instead of `npx -y` in
-the commands below). Nothing to install up front, `npx` downloads the package
+Requires **Node.js >= 26**. Nothing to install up front, `npx` downloads the package
 (also published as `osm-overpass-mcp`):
 
 `stdio`:
@@ -93,7 +92,7 @@ Open `http://127.0.0.1:3000/` in a browser to see a hello page with the
 
 | Argument | Default | Description |
 | --- | --- | --- |
-| `query` | required | Overpass QL query, e.g. `node[amenity=pharmacy](50.0,19.9,50.1,20.0);out;` |
+| `query` | none (required) | Overpass QL query, e.g. `node[amenity=pharmacy](50.0,19.9,50.1,20.0);out;` |
 | `geojson` | `false` | `false` returns the Overpass response as is; `true` returns a GeoJSON `FeatureCollection` |
 
 `geojson: true` needs `[out:json]` and geometry in the output (`out geom;`,
@@ -385,9 +384,9 @@ configs:
           set $$upstream http://osm-overpass-mcp:3000;
           proxy_pass $$upstream;
           proxy_http_version 1.1;
+          proxy_set_header Host $$host;
           # nginx does not add it by itself; a client's own value must not pass as the address.
           proxy_set_header X-Forwarded-For $$proxy_add_x_forwarded_for;
-          proxy_set_header Host $$host;
           proxy_set_header X-Forwarded-Proto $$scheme;
           # Pass streamed responses through at once.
           proxy_buffering off;
@@ -400,11 +399,11 @@ configs:
 ## Limits and errors
 
 - Results over 200,000 characters are refused. Narrow the query or use `out N;`.
+- With `geojson: true`, an Overpass response over 500,000 characters is refused
+  before conversion.
 - HTTP 429, 502 and 504 are retried, honouring `Retry-After`. Other errors are
   not retried.
 - The default time limit, 55s, is below the 60s after which many MCP clients give
-- With `geojson: true`, an Overpass response over 500,000 characters is refused
-  before conversion.
   up. If you raise `OVERPASS_TIMEOUT_MS`, raise the client's timeout too.
 - Overpass responses over 10 MB are refused without being read further.
 - A timeout here may not stop the query on the Overpass side; add `[timeout:N]`

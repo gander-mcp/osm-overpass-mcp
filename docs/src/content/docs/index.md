@@ -10,7 +10,7 @@ Query OpenStreetMap through the Overpass API from your LLM client.
 
 ## Install
 
-Requires Node.js >= 26, or Bun (use `bunx --bun` instead of `npx -y`).
+Requires Node.js >= 26.
 
 Add the server to Claude Code:
 
@@ -96,7 +96,7 @@ list their names and addresses.”
   local one.
 - **Verifiable:** releases are staged on npm with provenance, attestations and
   an SBOM.
-- **One command:** `npx` or `bunx --bun`, over stdio or HTTP.
+- **One command:** `npx`, over stdio or HTTP.
 
 ## Before you rely on it
 

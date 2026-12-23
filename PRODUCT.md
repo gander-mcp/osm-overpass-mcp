@@ -24,7 +24,7 @@ by MCP Apps clients.
   response or GeoJSON, with no hidden processing.
 - Works with any Overpass endpoint, including a self-hosted local one.
 - Verifiable supply chain: npm provenance, attestations, SBOM, staged publishing.
-- One-command start with `npx` or `bunx --bun`, over stdio or HTTP.
+- One-command start with `npx`, over stdio or HTTP.
 
 ## Operating Context
 
@@ -34,7 +34,7 @@ queue or reject requests.
 
 ## Capabilities and Constraints
 
-- Requires Node.js >= 26 or Bun.
+- Requires Node.js >= 26.
 - The HTTP transport has no authentication.
 - Results over 200,000 characters are refused.
 - Published as `@gander-mcp/osm-overpass-mcp` and `osm-overpass-mcp`.
@@ -42,7 +42,7 @@ queue or reject requests.
 
 ## Evidence on Hand
 
-- `README.md`, `index.md`, `usage.md` and `testing.md` in `docs/src/content/docs/`, `CHANGELOG.md`.
+- `README.md`, `CHANGELOG.md`, and `index.md`, `usage.md` and `testing.md` in `docs/src/content/docs/`.
 - Example prompts: “Find pharmacies open 24/7 in central Warsaw and list their
   names and addresses.”, “Show free public toilets in central Warsaw on a map.”,
   “How many defibrillators (AED) are there in central Warsaw?” and
