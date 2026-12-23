@@ -6,7 +6,9 @@ import type { Config } from "./config.ts";
 export const clientAddress = new AsyncLocalStorage<string | undefined>();
 
 /** An IPv6 client owns its whole /64, so that is the unit to limit, not one address. */
-function subnet(address: string): string {
+function subnet(zoned: string): string {
+  // A zone id names the local interface, not the client, and may hold a dot.
+  const [address = ""] = zoned.split("%");
   if (!isIPv6(address) || address.includes(".")) return address;
   const [head = "", tail = ""] = address.split("::");
   const front = head ? head.split(":") : [];

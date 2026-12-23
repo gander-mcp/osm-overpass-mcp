@@ -308,4 +308,10 @@ describe("resolveClient", () => {
     );
     expect(resolveClient("1.2.3.4", undefined, 0)).toBe("1.2.3.4");
   });
+
+  it("ignores a zone id, even one with a dot", () => {
+    for (const address of ["fe80::1%eth0.100", "fe80::2%eth0.100"]) {
+      expect(resolveClient(address, undefined, 0)).toBe("fe80:0:0:0::/64");
+    }
+  });
 });
