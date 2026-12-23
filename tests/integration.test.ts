@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, request } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createConnection } from "node:net";
 import { text } from "node:stream/consumers";
 import {
   after as afterAll,
@@ -814,6 +814,89 @@ describe("client limits", () => {
         await client.close();
       },
     );
+  });
+
+  it("refuses a subscription and ends the response", async () => {
+    await withHttp({}, 0, async (url) => {
+      const version = "2026-07-28";
+      const reply = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          "MCP-Protocol-Version": version,
+          "Mcp-Method": "subscriptions/listen",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "subscriptions/listen",
+          params: {
+            notifications: { toolsListChanged: true },
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": version,
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                name: "test",
+                version: "0",
+              },
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+      expect(await reply.text()).toContain("Subscription limit reached");
+    });
+  });
+
+  it("closes a connection over the 256th", async () => {
+    await withHttp({}, 0, async (url) => {
+      const open = () => {
+        const socket = createConnection(Number(url.port), url.hostname);
+        socket.on("error", () => {});
+        socket.resume();
+        return socket;
+      };
+      const sockets = Array.from({ length: 256 }, open);
+      try {
+        await Promise.all(sockets.map((s) => once(s, "connect")));
+        const extra = open();
+        sockets.push(extra);
+        // Well before the request timeout would close it anyway.
+        await once(extra, "close", { signal: AbortSignal.timeout(5000) });
+        expect(sockets[1]?.destroyed).toBe(false);
+      } finally {
+        for (const socket of sockets) socket.destroy();
+      }
+    });
+  });
+
+  it("answers 413 to a body over 256 KiB", async () => {
+    await withHttp({}, 0, async (url) => {
+      const reply = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify("x".repeat(256 * 1024)),
+      });
+      expect(reply.status).toBe(413);
+    });
+  });
+
+  it("closes a half-sent request but still answers a slow call", async () => {
+    await withHttp({}, 33_000, async (url) => {
+      const client = await connect(url);
+      const slow = call(client);
+      const socket = createConnection(Number(url.port), url.hostname);
+      socket.on("error", () => {});
+      socket.resume();
+      const started = Date.now();
+      socket.write("POST /mcp HTTP/1.1\r\nHost: localhost\r\n");
+      await once(socket, "close");
+      expect(Date.now() - started).toBeGreaterThan(29_000);
+      expect(Date.now() - started).toBeLessThan(33_000);
+      expect((await slow).isError).toBeFalsy();
+      await client.close();
+    });
   });
 
   it("does not limit stdio", async () => {

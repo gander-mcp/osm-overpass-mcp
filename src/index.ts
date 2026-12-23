@@ -16,6 +16,11 @@ import { createServer } from "./server.ts";
 const TRANSPORTS = ["stdio", "http"] as const;
 type Transport = (typeof TRANSPORTS)[number];
 
+/** Far above what an Overpass query needs; large polygon filters pass 64 KiB. */
+const MAX_REQUEST_BODY_BYTES = 256 * 1024;
+const MAX_CONNECTIONS = 256;
+const REQUEST_TIMEOUT_MS = 30_000;
+
 function parseTransport(args: string[]): Transport {
   let problem: string;
   try {
@@ -56,13 +61,18 @@ function main() {
     limits.ipIntervalMs > 0
       ? new Limiter(limits)
       : undefined;
-  const handler = createMcpHandler(() => createServer(config, limiter));
+  const handler = createMcpHandler(() => createServer(config, limiter), {
+    maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
+    // The server publishes no change events, so a stream would only be held open.
+    maxSubscriptions: 0,
+  });
   // Always pass a list: the SDK validates nothing on a non-loopback bind otherwise.
   const allowed = allowedHosts ?? localhostAllowedHostnames();
   const app = createMcpHonoApp({
     host,
     allowedHosts: allowed,
     allowedOrigins: allowed,
+    maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
   });
   app.all(path, (c) => {
     const client = resolveClient(
@@ -79,12 +89,25 @@ function main() {
     return c.html(landingPage(url));
   });
   // Logs only once the port is open: a taken port must not report success.
-  serve({ fetch: app.fetch, hostname: host, port }, () => {
-    const name = host.includes(":") ? `[${host}]` : host;
-    console.error(
-      `osm-overpass-mcp: serving over HTTP at http://${name}:${port}${path}`,
-    );
-  });
+  const server = serve(
+    {
+      fetch: app.fetch,
+      hostname: host,
+      port,
+      serverOptions: {
+        requestTimeout: REQUEST_TIMEOUT_MS,
+        // The default 30 s check would let a stalled request live twice as long.
+        connectionsCheckingInterval: 1_000,
+      },
+    },
+    () => {
+      const name = host.includes(":") ? `[${host}]` : host;
+      console.error(
+        `osm-overpass-mcp: serving over HTTP at http://${name}:${port}${path}`,
+      );
+    },
+  );
+  server.maxConnections = MAX_CONNECTIONS;
 }
 
 main();

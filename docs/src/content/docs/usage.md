@@ -199,6 +199,16 @@ An IPv6 client counts as its whole /64 network. The counters live in one process
 You can also limit requests per client at the proxy, as the Traefik and nginx
 examples do.
 
+The server also has fixed limits, for every request:
+
+- A request body over 256 KiB gets `413`.
+- `subscriptions/listen` is refused: the server publishes no change events.
+- At most 256 connections are open at once; more are closed. Limit connections
+  per client at the proxy, or one client can take them all, the health check
+  included.
+- A request not fully received within 30 seconds closes its connection. A tool
+  call may take longer than that.
+
 The examples serve `https://mcp.example.com/mcp`; replace the name with yours.
 
 ### Docker image
