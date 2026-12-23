@@ -181,6 +181,9 @@ limit and the cap per address are on by default, the interval per address is off
   wait counts against `OVERPASS_TIMEOUT_MS`. A full queue gets a "busy" error at
   once. With your own Overpass instance you can raise both, or set
   `OVERPASS_MCP_MAX_CONCURRENT=0` to remove the limit.
+- One address runs at most one call less than `OVERPASS_MCP_MAX_CONCURRENT`, and
+  at least one; its other calls wait without holding back other addresses. With
+  the default 2, the calls of one client run one after another.
 - `OVERPASS_MCP_MAX_PER_CLIENT` (default 4) refuses a call from an address that
   already has this many running or waiting, also within one batch.
 - `OVERPASS_MCP_IP_INTERVAL_MS` refuses a call that comes sooner than this after
@@ -197,7 +200,8 @@ limit and the cap per address are on by default, the interval per address is off
 
 An IPv6 client counts as its whole /64 network. The counters live in one process, so several replicas each count on their own.
 You can also limit requests per client at the proxy, as the Traefik and nginx
-examples do.
+examples do, both their rate and how many are open at once. The Caddy and
+DockFlare examples limit neither.
 
 The server also has fixed limits, for every request:
 
@@ -208,6 +212,8 @@ The server also has fixed limits, for every request:
   included.
 - A request not fully received within 30 seconds closes its connection. A tool
   call may take longer than that.
+- A response still open 30 seconds after `OVERPASS_TIMEOUT_MS` has passed
+  closes its connection, keep-alive data or not.
 
 The examples serve `https://mcp.example.com/mcp`; replace the name with yours.
 
@@ -258,6 +264,8 @@ services:
     restart: unless-stopped
     environment:
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
+      # One proxy in front, so the last X-Forwarded-For entry is the client.
+      OVERPASS_MCP_TRUST_PROXY: "1"
     labels:
       traefik.enable: "true"
       traefik.http.routers.osm-overpass-mcp.rule: Host(`mcp.example.com`)
@@ -265,10 +273,13 @@ services:
       traefik.http.routers.osm-overpass-mcp.tls.certresolver: letsencrypt
       traefik.http.services.osm-overpass-mcp.loadbalancer.server.port: "3000"
       # Per client IP. One tool call takes a few HTTP requests.
-      traefik.http.routers.osm-overpass-mcp.middlewares: osm-overpass-mcp-limit
+      traefik.http.routers.osm-overpass-mcp.middlewares: osm-overpass-mcp-limit,osm-overpass-mcp-inflight
       traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.average: "30"
       traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.period: 1m
       traefik.http.middlewares.osm-overpass-mcp-limit.ratelimit.burst: "20"
+      # Requests open at once per client IP; without ipstrategy it would count per host name.
+      traefik.http.middlewares.osm-overpass-mcp-inflight.inflightreq.amount: "10"
+      traefik.http.middlewares.osm-overpass-mcp-inflight.inflightreq.sourcecriterion.ipstrategy.depth: "0"
 ```
 
 ### DockFlare
@@ -289,6 +300,8 @@ services:
       NPM_CONFIG_CACHE: /tmp/.npm
       OVERPASS_MCP_HOST: 0.0.0.0
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
+      # One proxy in front, so the last X-Forwarded-For entry is the client.
+      OVERPASS_MCP_TRUST_PROXY: "1"
     networks:
       - cloudflare-net
     labels:
@@ -301,6 +314,8 @@ networks:
     external: true
 ```
 
+This example does not limit concurrent requests per client.
+
 This is public. A [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/)
 policy can restrict it, but not every MCP client can complete an interactive
 login.
@@ -308,7 +323,8 @@ login.
 ### Caddy
 
 A complete stack. Point the DNS name at the host and open ports 80 and 443;
-Caddy gets the certificate itself.
+Caddy gets the certificate itself. This example does not limit requests per
+client, concurrent ones included.
 
 ```yaml
 services:
@@ -322,6 +338,8 @@ services:
       NPM_CONFIG_CACHE: /tmp/.npm
       OVERPASS_MCP_HOST: 0.0.0.0
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
+      # One proxy in front, so the last X-Forwarded-For entry is the client.
+      OVERPASS_MCP_TRUST_PROXY: "1"
 
   caddy:
     image: caddy:2
@@ -360,6 +378,8 @@ services:
     restart: unless-stopped
     environment:
       OVERPASS_MCP_ALLOWED_HOSTS: mcp.example.com
+      # One proxy in front, so the last X-Forwarded-For entry is the client.
+      OVERPASS_MCP_TRUST_PROXY: "1"
 
   nginx:
     image: nginx:1
@@ -380,6 +400,7 @@ configs:
     content: |
       # Per client IP. One tool call takes a few HTTP requests.
       limit_req_zone $$binary_remote_addr zone=mcp:10m rate=30r/m;
+      limit_conn_zone $$binary_remote_addr zone=mcp-conn:10m;
 
       server {
         listen 443 ssl;
@@ -393,6 +414,9 @@ configs:
         location / {
           limit_req zone=mcp burst=20 nodelay;
           limit_req_status 429;
+          # Requests open at once per client IP.
+          limit_conn mcp-conn 10;
+          limit_conn_status 429;
 
           set $$upstream http://osm-overpass-mcp:3000;
           proxy_pass $$upstream;
