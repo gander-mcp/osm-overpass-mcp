@@ -66,3 +66,6 @@ jobs:
         run: npx biome ci .
       - name: Compile
         run: npm run build
+      # Releases build the image after merge, too late to find a broken Dockerfile.
+      - name: Build the image
+        run: docker build .

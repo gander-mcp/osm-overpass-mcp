@@ -16,7 +16,7 @@ RUN apk upgrade --no-cache \
   && npm ci --omit=dev --ignore-scripts && npm cache clean --force \
   && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /app/dist ./dist
-COPY docker/healthcheck.mjs ./
+COPY docker/healthcheck.mjs LICENSE ./
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --start-interval=1s --retries=3 \
