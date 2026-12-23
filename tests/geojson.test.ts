@@ -157,6 +157,25 @@ describe("toGeoJson relation expansion", () => {
     expect(convert(...elements)).toThrow(/expand/);
   });
 
+  it("counts way points whichever field the converter would read", () => {
+    const nodes = Array.from({ length: 1000 }, (_, i) => i + 1);
+    const points = nodes.map((id) => ({ type: "node", id, lat: 1, lon: 1 }));
+    const many = (member: object) =>
+      Array.from({ length: 201 }, (_, i) => relation(i, member));
+    const ref = { type: "way", ref: 1 };
+    for (const geometry of [false, ""]) {
+      const way = { type: "way", id: 1, geometry, nodes };
+      expect(convert(...points, way, ...many(ref))).toThrow(/not an array/);
+      expect(
+        convert(...points, way, ...many({ ...ref, geometry, nodes })),
+      ).toThrow(/not an array/);
+    }
+    // Duplicate copies are merged: `null` in one makes the converter use `nodes`.
+    const short = { type: "way", id: 1, geometry: [{ lat: 1, lon: 1 }], nodes };
+    const copy = { type: "way", id: 1, geometry: null };
+    expect(convert(...points, short, copy, ...many(ref))).toThrow(/expand/);
+  });
+
   it("refuses relations that include each other", () => {
     expect(convert(relation(1, way, sub(1)))).toThrow(/cycle/);
     expect(convert(relation(1, way, sub(2)), relation(2, way, sub(1)))).toThrow(

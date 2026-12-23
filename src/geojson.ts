@@ -79,6 +79,19 @@ function findUnlocated(elements: Element[]): Element | undefined {
 }
 
 /**
+ * The longer of `geometry` and `nodes`: the converter picks one by truthiness, after
+ * merging duplicates, so neither alone bounds what it copies.
+ */
+function wayLength(way: { geometry?: unknown; nodes?: unknown }): number {
+  const lengths = [way.geometry, way.nodes].map((value) => {
+    if (value == null) return 0;
+    if (Array.isArray(value)) return value.length;
+    throw new GeoJsonConversionError("way geometry or nodes is not an array");
+  });
+  return Math.max(...lengths);
+}
+
+/**
  * The converter copies a sub-relation's ways into every parent, so a small body can
  * grow exponentially. It is synchronous: the input has to be refused up front.
  */
@@ -98,8 +111,7 @@ function assertBoundedRelations(elements: Element[]): void {
       );
     }
     if (e.type === "way") {
-      const points = (e.geometry ?? e.nodes)?.length ?? 0;
-      wayPoints.set(e.id, Math.max(points, wayPoints.get(e.id) ?? 0));
+      wayPoints.set(e.id, Math.max(wayLength(e), wayPoints.get(e.id) ?? 0));
     } else {
       const copies = relations.get(e.id);
       if (copies) copies.push(e);
@@ -133,8 +145,7 @@ function assertBoundedRelations(elements: Element[]): void {
         if (m.type === "node") points += 1;
         else if (m.type === "relation") points += totals.get(m.ref) ?? 0;
         else {
-          const own = (m.geometry ?? (m as Element).nodes)?.length;
-          points += Math.max(1, own ?? wayPoints.get(m.ref) ?? 0);
+          points += Math.max(1, wayLength(m), wayPoints.get(m.ref) ?? 0);
         }
       }
       total = Math.max(total, points);
