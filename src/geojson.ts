@@ -1,4 +1,14 @@
+import { extname } from "node:path";
+import { Worker } from "node:worker_threads";
 import osm2geojson from "osm2geojson-lite";
+
+export const CONVERSION_TIMEOUT_MS = 5_000;
+const CONVERSION_MEMORY_MB = 512;
+// Tests run the `.ts` sources, the package runs `dist/*.js`.
+const WORKER = new URL(
+  `./geojson-worker${extname(import.meta.url)}`,
+  import.meta.url,
+);
 
 /** Minimal GeoJSON shape we rely on; osm2geojson-lite produces a full FeatureCollection. */
 export interface FeatureCollection {
@@ -203,6 +213,14 @@ export function toGeoJson(rawBody: string): FeatureCollection {
   }
 
   const { elements } = parsed as { elements: Element[] };
+  // `["way"]` prints as "way" in a key, but is not equal to it in the checks below.
+  const typed = (item: { type?: unknown } | null) =>
+    typeof item?.type === "string";
+  if (!elements.every((e) => typed(e) && (e.members?.every(typed) ?? true))) {
+    throw new GeoJsonConversionError(
+      "an element or member has a type that is not a string",
+    );
+  }
   const unlocated = findUnlocated(elements);
   if (unlocated) {
     // `out count`, `area` and derived elements: no `out` mode gives them geometry.
@@ -237,4 +255,54 @@ export function toGeoJson(rawBody: string): FeatureCollection {
     );
   }
   return collection;
+}
+
+/**
+ * {@link toGeoJson} in a worker thread: it is synchronous and its cost cannot be told from the
+ * input, so the worker is stopped at a time or memory limit, or when `signal` aborts. Every failure rejects with a
+ * {@link GeoJsonConversionError}.
+ */
+export function convertGeoJson(
+  rawBody: string,
+  timeoutMs = CONVERSION_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<FeatureCollection> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(WORKER, {
+      workerData: rawBody,
+      resourceLimits: { maxOldGenerationSizeMb: CONVERSION_MEMORY_MB },
+    });
+    let outcome: { collection?: FeatureCollection; error?: string } | undefined;
+    const timer = setTimeout(() => {
+      outcome ??= {
+        error: `the conversion took longer than ${timeoutMs} ms; query less data or set geojson to false`,
+      };
+      worker.terminate();
+    }, timeoutMs);
+    const onAbort = () => {
+      outcome ??= { error: "the caller cancelled the request" };
+      worker.terminate();
+    };
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener("abort", onAbort, { once: true });
+    worker.once("message", (message) => {
+      outcome ??= message;
+    });
+    worker.once("error", (err: Error) => {
+      outcome ??= { error: err.message };
+    });
+    // Settle only here: the caller's slot stays taken until the thread is gone.
+    worker.once("exit", () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      if (outcome?.collection) resolve(outcome.collection);
+      else {
+        reject(
+          new GeoJsonConversionError(
+            outcome?.error ?? "the conversion stopped",
+          ),
+        );
+      }
+    });
+  });
 }

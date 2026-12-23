@@ -404,6 +404,9 @@ configs:
 - Results over 200,000 characters are refused. Narrow the query or use `out N;`.
 - With `geojson: true`, an Overpass response over 500,000 characters is refused
   before conversion.
+- A GeoJSON conversion that takes over 5 seconds, outlasts the call's time limit
+  or needs too much memory is stopped:
+  `geojson: true` returns an error, and a raw result comes without map data.
 - HTTP 429, 502 and 504 are retried, honouring `Retry-After`. Other errors are
   not retried.
 - The default time limit, 55s, is below the 60s after which many MCP clients give

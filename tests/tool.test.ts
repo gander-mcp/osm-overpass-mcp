@@ -276,4 +276,40 @@ describe("handleOverpassQuery limits", () => {
     expect(res.isError).toBe(true);
     expect(res.content[0]?.text).toMatch(/busy/i);
   });
+
+  it("keeps the slot until the conversion ends", async () => {
+    const limiter = limited({ maxConcurrent: 1 });
+    const runQuery = okBody(JSON.stringify(fixture));
+    const first = handleOverpassQuery(
+      { query: "x", geojson: true },
+      { config, limiter, runQuery },
+    );
+    // Past the query, inside the conversion: a worker takes longer than this.
+    await new Promise((r) => setImmediate(r));
+    const second = await handleOverpassQuery(
+      { query: "x" },
+      { config, limiter, runQuery },
+    );
+    expect(second.content[0]?.text).toMatch(/busy/i);
+    expect((await first).isError).toBeUndefined();
+    const third = await handleOverpassQuery(
+      { query: "x" },
+      { config, limiter, runQuery },
+    );
+    expect(third.isError).toBeUndefined();
+  });
+
+  it("gives the conversion only the time left in the call's budget", async () => {
+    const res = await handleOverpassQuery(
+      { query: "x", geojson: true },
+      {
+        config,
+        runQuery: async () => {
+          await new Promise((r) => setTimeout(r, config.timeoutMs));
+          return { ok: true, body: JSON.stringify(fixture) };
+        },
+      },
+    );
+    expect(res.content[0]?.text).toMatch(/longer than 1 ms/);
+  });
 });

@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { Config } from "./config.ts";
-import { GeoJsonConversionError, toGeoJson } from "./geojson.ts";
+import {
+  CONVERSION_TIMEOUT_MS,
+  convertGeoJson,
+  type FeatureCollection,
+  GeoJsonConversionError,
+} from "./geojson.ts";
 import { LimitedError, type Limiter } from "./limits.ts";
 import { MAP_DATA_KEY } from "./map.ts";
 import { runQuery as realRunQuery } from "./overpass.ts";
@@ -9,8 +14,8 @@ import { runQuery as realRunQuery } from "./overpass.ts";
 export const MAX_RESULT_CHARS = 200_000;
 
 /**
- * Conversion blocks the event loop and can be quadratic. At this size ordinary data takes under
- * 2 s, but many copies of a heavily tagged element can take longer.
+ * Conversion can be quadratic. At this size ordinary data takes under 2 s, but many copies of a
+ * heavily tagged element can take longer.
  */
 const MAX_GEOJSON_INPUT_CHARS = 500_000;
 
@@ -75,11 +80,14 @@ const result = (body: string): TextResult =>
     : text(body);
 
 /** A raw result, with GeoJSON for the map view when the body allows it. */
-const withMap = (body: string): TextResult => {
+const withMap = async (
+  body: string,
+  convert: (body: string) => Promise<FeatureCollection>,
+): Promise<TextResult> => {
   const res = result(body);
   if (res.isError) return res;
   try {
-    return { ...res, _meta: { [MAP_DATA_KEY]: toGeoJson(body) } };
+    return { ...res, _meta: { [MAP_DATA_KEY]: await convert(body) } };
   } catch {
     // The map is optional: no conversion failure may break the raw result.
     return res;
@@ -96,31 +104,56 @@ export async function handleOverpassQuery(
     return text("A non-empty `query` is required.", true);
   }
 
-  const run = deps.runQuery ?? realRunQuery;
-  const { endpoint, userAgent, timeoutMs, maxRetries } = deps.config;
   const started = Date.now();
   let release = () => {};
   try {
     if (deps.limiter) {
-      release = await deps.limiter.acquire(deps.client, timeoutMs, deps.signal);
+      release = await deps.limiter.acquire(
+        deps.client,
+        deps.config.timeoutMs,
+        deps.signal,
+      );
     }
   } catch (err) {
     if (err instanceof LimitedError) return text(err.message, true);
     throw err;
   }
-  let res: Awaited<ReturnType<typeof run>>;
+  // The slot covers the conversion too, so that it bounds the workers.
   try {
-    // Time spent waiting for a slot comes out of the call's budget.
-    res = await run(query, {
-      endpoint,
-      userAgent,
-      timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)),
-      maxRetries,
-      signal: deps.signal,
-    });
+    return await answer(query, input.geojson, deps, started);
   } finally {
     release();
   }
+}
+
+/** Run the query and shape its response; the caller holds the slot. */
+async function answer(
+  query: string,
+  geojson: boolean | undefined,
+  deps: ToolDeps,
+  started: number,
+): Promise<TextResult> {
+  const run = deps.runQuery ?? realRunQuery;
+  const { endpoint, userAgent, timeoutMs, maxRetries } = deps.config;
+  // Time spent waiting for a slot comes out of the call's budget.
+  const res = await run(query, {
+    endpoint,
+    userAgent,
+    timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)),
+    maxRetries,
+    signal: deps.signal,
+  });
+
+  // Conversion gets what is left of the budget, up to its own limit.
+  const convert = (body: string) =>
+    convertGeoJson(
+      body,
+      Math.max(
+        1,
+        Math.min(CONVERSION_TIMEOUT_MS, timeoutMs - (Date.now() - started)),
+      ),
+      deps.signal,
+    );
 
   if (!res.ok) {
     const detail = res.raw ? `\n\n${res.raw.slice(0, MAX_RESULT_CHARS)}` : "";
@@ -130,7 +163,7 @@ export async function handleOverpassQuery(
     );
   }
 
-  if (input.geojson) {
+  if (geojson) {
     if (res.body.length > MAX_GEOJSON_INPUT_CHARS) {
       return text(
         `Response too large for GeoJSON conversion (${res.body.length} characters, limit ${MAX_GEOJSON_INPUT_CHARS}). Narrow the query, limit the output ('out 100;') or make it smaller: 'out geom;' or 'out center;' instead of 'out body;>;out skel;'.`,
@@ -138,7 +171,7 @@ export async function handleOverpassQuery(
       );
     }
     try {
-      return result(JSON.stringify(toGeoJson(res.body)));
+      return result(JSON.stringify(await convert(res.body)));
     } catch (err) {
       if (err instanceof GeoJsonConversionError) {
         return text(
@@ -150,5 +183,5 @@ export async function handleOverpassQuery(
     }
   }
 
-  return withMap(res.body);
+  return withMap(res.body, convert);
 }

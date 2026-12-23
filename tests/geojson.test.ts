@@ -1,6 +1,10 @@
 import { describe, it } from "node:test";
 import { expect } from "expect";
-import { GeoJsonConversionError, toGeoJson } from "../src/geojson.ts";
+import {
+  convertGeoJson,
+  GeoJsonConversionError,
+  toGeoJson,
+} from "../src/geojson.ts";
 
 describe("toGeoJson", () => {
   const convert = (...elements: object[]) =>
@@ -187,5 +191,49 @@ describe("toGeoJson relation expansion", () => {
     expect(convert(relation(1, way, sub("02")), relation(2, way))).toThrow(
       /not a number/,
     );
+  });
+});
+
+describe("element types", () => {
+  it("refuses a type that is not a string", () => {
+    for (const elements of [
+      [{ type: ["way"], id: 1, center: { lat: 1, lon: 1 } }],
+      [{ type: "relation", id: 1, members: [{ type: ["way"], ref: 1 }] }],
+      [null],
+    ]) {
+      expect(() => toGeoJson(JSON.stringify({ elements }))).toThrow(
+        /type that is not a string/,
+      );
+    }
+  });
+});
+
+describe("convertGeoJson", () => {
+  const body = JSON.stringify({
+    elements: [{ type: "node", id: 1, lat: 52, lon: 21 }],
+  });
+
+  it("converts as toGeoJson does", async () => {
+    expect(await convertGeoJson(body)).toEqual(toGeoJson(body));
+  });
+
+  it("rejects a failed conversion", async () => {
+    await expect(convertGeoJson("<osm/>")).rejects.toThrow(
+      GeoJsonConversionError,
+    );
+  });
+
+  it("stops a conversion the caller cancels", async () => {
+    const ctl = new AbortController();
+    const running = convertGeoJson(body, 5000, ctl.signal);
+    ctl.abort();
+    await expect(running).rejects.toThrow(/cancelled/);
+    await expect(convertGeoJson(body, 5000, ctl.signal)).rejects.toThrow(
+      /cancelled/,
+    );
+  });
+
+  it("stops a conversion at the time limit", async () => {
+    await expect(convertGeoJson(body, 1)).rejects.toThrow(/longer than 1 ms/);
   });
 });
