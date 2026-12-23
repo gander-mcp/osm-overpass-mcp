@@ -53,7 +53,8 @@ export class LimitedError extends Error {}
  */
 export class Limiter {
   #active = 0;
-  #queue: Array<{ key: string; turn: () => void }> = [];
+  /** Waiting calls in turn order: every client's first, then every second, and so on. */
+  #queue: Array<{ key: string; turn: () => void; evict: () => void }> = [];
   /** Slots taken, per client. */
   #running = new Map<string, number>();
   #last = new Map<string, number>();
@@ -99,13 +100,17 @@ export class Limiter {
       this.#last.set(key, now);
     }
     this.#held.set(key, held + 1);
+    let gone = false;
+    // Once only: an eviction counts the call out before its rejection is handled.
     const leave = () => {
+      if (gone) return;
+      gone = true;
       const left = (this.#held.get(key) ?? 1) - 1;
       if (left) this.#held.set(key, left);
       else this.#held.delete(key);
     };
     try {
-      const release = await this.#slot(key, timeoutMs, signal);
+      const release = await this.#slot(key, leave, timeoutMs, signal);
       let done = false;
       return () => {
         if (done) return;
@@ -132,8 +137,39 @@ export class Limiter {
     this.#running.set(key, (this.#running.get(key) ?? 0) + 1);
   }
 
+  /** Where a new call of `key` goes: before the first waiter of a later turn. */
+  #place(key: string): number {
+    const turn = this.#queue.filter((w) => w.key === key).length;
+    const seen = new Map<string, number>();
+    const at = this.#queue.findIndex((w) => {
+      const its = seen.get(w.key) ?? 0;
+      seen.set(w.key, its + 1);
+      return its > turn;
+    });
+    return at < 0 ? this.#queue.length : at;
+  }
+
+  /**
+   * Refuses the latest waiting call of the client holding the most, if that is more than
+   * `key` holds with its new call. Returns whether a place was freed.
+   */
+  #makeRoom(key: string): boolean {
+    let most = this.#held.get(key) ?? 0;
+    let victim: (() => void) | undefined;
+    for (const waiter of this.#queue) {
+      const held = this.#held.get(waiter.key) ?? 0;
+      if (held > most || (victim && held === most)) {
+        most = held;
+        victim = waiter.evict;
+      }
+    }
+    victim?.();
+    return victim !== undefined;
+  }
+
   #slot(
     key: string,
+    leave: () => void,
     timeoutMs: number,
     signal?: AbortSignal,
   ): Promise<() => void> {
@@ -144,10 +180,13 @@ export class Limiter {
       this.#take(key);
       return Promise.resolve(this.#releaser(key));
     }
-    if (this.#queue.length >= maxQueue) {
-      return Promise.reject(
-        new LimitedError("The server is busy; retry in a few seconds."),
-      );
+    const busy = "The server is busy; retry in a few seconds.";
+    // A cancelled call must not push another one out.
+    if (
+      this.#queue.length >= maxQueue &&
+      (signal?.aborted || !this.#makeRoom(key))
+    ) {
+      return Promise.reject(new LimitedError(busy));
     }
     return new Promise((resolve, reject) => {
       const stop = (err: LimitedError) => {
@@ -175,8 +214,12 @@ export class Limiter {
         cleanup();
         resolve(this.#releaser(key));
       };
-      const waiter = { key, turn };
-      this.#queue.push(waiter);
+      const evict = () => {
+        leave();
+        stop(new LimitedError(busy));
+      };
+      const waiter = { key, turn, evict };
+      this.#queue.splice(this.#place(key), 0, waiter);
       if (signal?.aborted) onAbort();
       else signal?.addEventListener("abort", onAbort, { once: true });
     });

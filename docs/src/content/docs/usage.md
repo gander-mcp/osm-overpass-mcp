@@ -178,8 +178,11 @@ limit and the cap per address are on by default, the interval per address is off
 
 - `OVERPASS_MCP_MAX_CONCURRENT` (default 2) caps the calls that run at once.
   Extra calls wait in a queue of `OVERPASS_MCP_MAX_QUEUE` (default 16), and the
-  wait counts against `OVERPASS_TIMEOUT_MS`. A full queue gets a "busy" error at
-  once. With your own Overpass instance you can raise both, or set
+  wait counts against `OVERPASS_TIMEOUT_MS`. Addresses take turns: the second
+  waiting call of one address starts after the first of every other. A full queue
+  makes room for an address that holds fewer running and waiting calls than
+  another: the latest waiting call of the address holding the most gets the "busy"
+  error. Otherwise the new call gets it at once. With your own Overpass instance you can raise both, or set
   `OVERPASS_MCP_MAX_CONCURRENT=0` to remove the limit.
 - One address runs at most one call less than `OVERPASS_MCP_MAX_CONCURRENT`, and
   at least one; its other calls wait without holding back other addresses. With

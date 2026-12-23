@@ -315,3 +315,74 @@ describe("resolveClient", () => {
     }
   });
 });
+
+describe("Limiter queue", () => {
+  /** Queues a call and records, under `name`, when it starts or why it fails. */
+  const queue = (l: Limiter, log: string[], key: string, name = key) => {
+    l.acquire(key, 1000).then(
+      (release) => {
+        log.push(name);
+        release();
+      },
+      (err) => log.push(`${name}: ${err.message}`),
+    );
+  };
+
+  it("starts a later client before another client's second waiter", async () => {
+    const l = new Limiter(limits({ maxConcurrent: 1, maxQueue: 4 }));
+    const log: string[] = [];
+    const first = await l.acquire("x", 1000);
+    for (const name of ["a1", "a2", "a3"]) queue(l, log, "a", name);
+    queue(l, log, "b");
+    first();
+    await sleep(5);
+    expect(log).toEqual(["a1", "b", "a2", "a3"]);
+  });
+
+  it("makes room for a client that holds fewer calls", async () => {
+    const l = new Limiter(limits({ maxConcurrent: 1, maxQueue: 3 }));
+    const log: string[] = [];
+    const first = await l.acquire("x", 1000);
+    for (const name of ["a1", "a2", "a3"]) queue(l, log, "a", name);
+    // All in one tick: the evicted call is counted out at once.
+    queue(l, log, "b");
+    queue(l, log, "c");
+    await sleep(5);
+    expect(log).toEqual([
+      expect.stringMatching(/^a3: .*busy/),
+      expect.stringMatching(/^a2: .*busy/),
+    ]);
+    // Now all hold one call, and `a` cannot push anyone out.
+    await expect(l.acquire("a", 1000)).rejects.toThrow(/busy/);
+    first();
+    await sleep(5);
+    expect(log.slice(2)).toEqual(["a1", "b", "c"]);
+  });
+
+  it("refuses when no client holds more than the new one would", async () => {
+    const l = new Limiter(limits({ maxConcurrent: 1, maxQueue: 2 }));
+    const log: string[] = [];
+    const first = await l.acquire("x", 1000);
+    queue(l, log, "a");
+    queue(l, log, "b");
+    await expect(l.acquire("c", 1000)).rejects.toThrow(/busy/);
+    first();
+    await sleep(5);
+    expect(log).toEqual(["a", "b"]);
+  });
+
+  it("frees the interval of an evicted call", async () => {
+    const l = new Limiter(
+      limits({ maxConcurrent: 1, maxQueue: 1, ipIntervalMs: 20 }),
+    );
+    const first = await l.acquire("a", 1000);
+    await sleep(30);
+    const waiting = l.acquire("a", 1000);
+    const other = l.acquire("b", 1000);
+    await expect(waiting).rejects.toThrow(/busy/);
+    // Not "too many requests": the refused call left no interval behind.
+    await expect(l.acquire("a", 1000)).rejects.toThrow(/busy/);
+    first();
+    (await other)();
+  });
+});
