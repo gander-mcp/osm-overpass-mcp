@@ -8,6 +8,12 @@ import { runQuery as realRunQuery } from "./overpass.ts";
 // shortcut: fixed cap, make it configurable if a client needs larger results.
 export const MAX_RESULT_CHARS = 200_000;
 
+/**
+ * Conversion blocks the event loop and can be quadratic. At this size ordinary data takes under
+ * 2 s, but many copies of a heavily tagged element can take longer.
+ */
+const MAX_GEOJSON_INPUT_CHARS = 500_000;
+
 export const TOOL_NAME = "overpass_query";
 export const TOOL_DESCRIPTION =
   "Run an Overpass QL query against the OpenStreetMap Overpass API and return the result. " +
@@ -125,12 +131,18 @@ export async function handleOverpassQuery(
   }
 
   if (input.geojson) {
+    if (res.body.length > MAX_GEOJSON_INPUT_CHARS) {
+      return text(
+        `Response too large for GeoJSON conversion (${res.body.length} characters, limit ${MAX_GEOJSON_INPUT_CHARS}). Narrow the query, limit the output ('out 100;') or make it smaller: 'out geom;' or 'out center;' instead of 'out body;>;out skel;'.`,
+        true,
+      );
+    }
     try {
       return result(JSON.stringify(toGeoJson(res.body)));
     } catch (err) {
       if (err instanceof GeoJsonConversionError) {
         return text(
-          `GeoJSON conversion failed: ${err.message}\n\nRaw Overpass response:\n${res.body.slice(0, MAX_RESULT_CHARS)}`,
+          `GeoJSON conversion failed: ${err.message.slice(0, 1_000)}\n\nRaw Overpass response:\n${res.body.slice(0, MAX_RESULT_CHARS)}`,
           true,
         );
       }

@@ -68,6 +68,16 @@ describe("handleOverpassQuery", () => {
     expect(parsed.features.length).toBeGreaterThan(0);
   });
 
+  it("refuses geojson for a response over the conversion limit", async () => {
+    const body = JSON.stringify(fixture).padEnd(500_001);
+    const res = await handleOverpassQuery(
+      { query: "node(1);out;", geojson: true },
+      { config, runQuery: okBody(body) },
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toMatch(/500001 characters, limit 500000/);
+  });
+
   it("returns an error result with the raw body when geojson conversion fails", async () => {
     const res = await handleOverpassQuery(
       { query: "node(1);out;", geojson: true },
@@ -89,6 +99,20 @@ describe("handleOverpassQuery", () => {
     expect(res.isError).toBe(true);
     expect(res.content[0]?.text).toContain("conversion failed: runtime error");
     expect(res.content[0]?.text).toContain(body);
+  });
+
+  it("cuts a very long conversion error message", async () => {
+    const body = JSON.stringify({
+      elements: [],
+      remark: `runtime error: ${"x".repeat(400_000)}`,
+    });
+    const res = await handleOverpassQuery(
+      { query: "q", geojson: true },
+      { config, runQuery: okBody(body) },
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content[0]!.text).toContain("GeoJSON conversion failed");
+    expect(res.content[0]!.text.length).toBeLessThan(202_000);
   });
 
   it("converts geojson when the remark is not a runtime error", async () => {

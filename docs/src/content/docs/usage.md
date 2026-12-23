@@ -399,6 +399,8 @@ configs:
 - HTTP 429, 502 and 504 are retried, honouring `Retry-After`. Other errors are
   not retried.
 - The default time limit, 55s, is below the 60s after which many MCP clients give
+- With `geojson: true`, an Overpass response over 500,000 characters is refused
+  before conversion.
   up. If you raise `OVERPASS_TIMEOUT_MS`, raise the client's timeout too.
 - Overpass responses over 10 MB are refused without being read further.
 - A timeout here may not stop the query on the Overpass side; add `[timeout:N]`

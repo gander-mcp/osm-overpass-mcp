@@ -108,3 +108,65 @@ describe("toGeoJson", () => {
     );
   });
 });
+
+describe("toGeoJson relation expansion", () => {
+  const way = {
+    type: "way",
+    ref: 1,
+    geometry: [
+      { lat: 1, lon: 1 },
+      { lat: 2, lon: 2 },
+    ],
+  };
+  const sub = (ref: number | string) => ({ type: "relation", ref });
+  const relation = (id: number, ...members: object[]) => ({
+    type: "relation",
+    id,
+    tags: { type: "route" },
+    members,
+  });
+  const convert =
+    (...elements: object[]) =>
+    () =>
+      toGeoJson(JSON.stringify({ elements }));
+
+  it("refuses shared sub-relations that expand past the budget", () => {
+    const layers = 40;
+    const elements = Array.from({ length: layers * 2 }, (_, i) => {
+      const next = (Math.floor(i / 2) + 1) * 2;
+      const subs = next < layers * 2 ? [sub(next), sub(next + 1)] : [];
+      return relation(i, way, ...subs);
+    });
+    expect(convert(...elements)).toThrow(GeoJsonConversionError);
+    expect(convert(...elements)).toThrow(/expand/);
+  });
+
+  it("converts a superrelation within the budget", () => {
+    expect(convert(relation(1, way, sub(2)), relation(2, way))).not.toThrow();
+  });
+
+  it("counts the points of a way given by ref only", () => {
+    const nodes = Array.from({ length: 1000 }, (_, i) => i + 1);
+    const elements = [
+      ...nodes.map((id) => ({ type: "node", id, lat: 1, lon: id / 1000 })),
+      { type: "way", id: 1, nodes },
+      ...Array.from({ length: 201 }, (_, i) =>
+        relation(i, { type: "way", ref: 1 }),
+      ),
+    ];
+    expect(convert(...elements)).toThrow(/expand/);
+  });
+
+  it("refuses relations that include each other", () => {
+    expect(convert(relation(1, way, sub(1)))).toThrow(/cycle/);
+    expect(convert(relation(1, way, sub(2)), relation(2, way, sub(1)))).toThrow(
+      /cycle/,
+    );
+  });
+
+  it("refuses refs that are not numbers", () => {
+    expect(convert(relation(1, way, sub("02")), relation(2, way))).toThrow(
+      /not a number/,
+    );
+  });
+});

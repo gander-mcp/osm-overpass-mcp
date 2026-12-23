@@ -30,6 +30,9 @@ interface Element {
   }>;
 }
 
+/** A result within the 200,000-character limit holds far fewer points than this. */
+const MAX_RELATION_POINTS = 200_000;
+
 const isWhole = (geometry: unknown[]) => geometry.every(Boolean);
 
 /** The converter silently drops elements it cannot place; find the first such one. */
@@ -76,9 +79,91 @@ function findUnlocated(elements: Element[]): Element | undefined {
 }
 
 /**
+ * The converter copies a sub-relation's ways into every parent, so a small body can
+ * grow exponentially. It is synchronous: the input has to be refused up front.
+ */
+function assertBoundedRelations(elements: Element[]): void {
+  const wayPoints = new Map<number, number>();
+  // Every copy of an id: the converter merges duplicates.
+  const relations = new Map<number, Element[]>();
+  for (const e of elements) {
+    if (e.type !== "way" && e.type !== "relation") continue;
+    // The converter also resolves "05" to 5, which would hide a member from this count.
+    if (
+      typeof e.id !== "number" ||
+      e.members?.some((m) => m.type !== "node" && typeof m.ref !== "number")
+    ) {
+      throw new GeoJsonConversionError(
+        `${e.type} has an id or member ref that is not a number`,
+      );
+    }
+    if (e.type === "way") {
+      const points = (e.geometry ?? e.nodes)?.length ?? 0;
+      wayPoints.set(e.id, Math.max(points, wayPoints.get(e.id) ?? 0));
+    } else {
+      const copies = relations.get(e.id);
+      if (copies) copies.push(e);
+      else relations.set(e.id, [e]);
+    }
+  }
+
+  // Bottom-up (sub-relations first), so no recursion and a cycle is never ready.
+  const waiting = new Map<number, number>();
+  const parents = new Map<number, number[]>();
+  for (const [id, copies] of relations) {
+    let subs = 0;
+    for (const m of copies.flatMap((c) => c.members ?? [])) {
+      if (m.type !== "relation" || !relations.has(m.ref)) continue;
+      subs++;
+      const list = parents.get(m.ref);
+      if (list) list.push(id);
+      else parents.set(m.ref, [id]);
+    }
+    waiting.set(id, subs);
+  }
+  const ready = [...relations.keys()].filter((id) => !waiting.get(id));
+  const totals = new Map<number, number>();
+  let sum = 0;
+  // `ready` grows while it is iterated.
+  for (const id of ready) {
+    let total = 0;
+    for (const copy of relations.get(id) ?? []) {
+      let points = 0;
+      for (const m of copy.members ?? []) {
+        if (m.type === "node") points += 1;
+        else if (m.type === "relation") points += totals.get(m.ref) ?? 0;
+        else {
+          const own = (m.geometry ?? (m as Element).nodes)?.length;
+          points += Math.max(1, own ?? wayPoints.get(m.ref) ?? 0);
+        }
+      }
+      total = Math.max(total, points);
+    }
+    totals.set(id, total);
+    sum += total;
+    if (sum > MAX_RELATION_POINTS) {
+      throw new GeoJsonConversionError(
+        `relations expand to more than ${MAX_RELATION_POINTS} points; query fewer relations or set geojson to false`,
+      );
+    }
+    for (const parent of parents.get(id) ?? []) {
+      const left = (waiting.get(parent) ?? 0) - 1;
+      waiting.set(parent, left);
+      if (!left) ready.push(parent);
+    }
+  }
+  if (ready.length < relations.size) {
+    throw new GeoJsonConversionError(
+      "relations include each other in a cycle; set geojson to false",
+    );
+  }
+}
+
+/**
  * Convert a raw Overpass JSON response body into a GeoJSON `FeatureCollection`.
  * Throws {@link GeoJsonConversionError} if the body is not Overpass JSON, its
- * `remark` reports a runtime error, or an element has no geometry.
+ * `remark` reports a runtime error, an element has no geometry, or its relations
+ * form a cycle or expand past the point budget.
  */
 export function toGeoJson(rawBody: string): FeatureCollection {
   let parsed: unknown;
@@ -119,6 +204,8 @@ export function toGeoJson(rawBody: string): FeatureCollection {
       `${unlocated.type} ${unlocated.id} has no geometry; end the query with \`out geom;\` (no bounding box), \`out center;\` or \`out;>;out skel;\``,
     );
   }
+
+  assertBoundedRelations(elements);
 
   const collection = osm2geojson(parsed as Record<string, unknown>, {
     completeFeature: true,
