@@ -61,6 +61,8 @@ jobs:
             -e "s#(osm-overpass-mcp)@[0-9]+\.[0-9]+\.[0-9]+#\1@$VERSION#g" \
             -e "s#(ghcr\.io/gander-mcp/osm-overpass-mcp):[0-9]+\.[0-9]+\.[0-9]+#\1:$VERSION#g" \
             docs/src/content/docs/usage.md
+          jq --arg v "$VERSION" '.version = $v | .packages[].version = $v' server.json > "$RUNNER_TEMP/server.json"
+          mv "$RUNNER_TEMP/server.json" server.json
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

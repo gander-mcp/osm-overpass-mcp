@@ -1,0 +1,20 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.gander-mcp/osm-overpass-mcp",
+  "description": "MCP server for querying OpenStreetMap data through the Overpass API",
+  "repository": {
+    "url": "https://github.com/gander-mcp/osm-overpass-mcp",
+    "source": "github"
+  },
+  "version": "0.9.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@gander-mcp/osm-overpass-mcp",
+      "version": "0.9.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
