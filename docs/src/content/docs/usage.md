@@ -234,7 +234,8 @@ To check that an image was built by this repository's workflow:
 
 ```sh
 gh attestation verify oci://ghcr.io/gander-mcp/osm-overpass-mcp:0.9.0 \
-  --repo gander-mcp/osm-overpass-mcp
+  --repo gander-mcp/osm-overpass-mcp \
+  --cert-identity-regex '^https://github\.com/gander-mcp/osm-overpass-mcp/\.github/workflows/docker\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$'
 ```
 
 Images are also signed with keyless [Sigstore cosign](https://docs.sigstore.dev/).

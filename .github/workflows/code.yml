@@ -37,7 +37,7 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
       - name: Verify registry signatures and provenance
         run: npm audit signatures
       - name: Check production dependency licenses

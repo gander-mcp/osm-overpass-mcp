@@ -84,10 +84,11 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
 ## Releasing
 
 1. Run the `Release` workflow and pick `patch`/`minor`/`major`. It opens a PR
-   from `release/X.Y.Z` (version in `package.json` and `server.json`, `CHANGELOG.md`) and starts `Publish` on
+   from `release/X.Y.Z` (version in `package.json` and `server.json`, `CHANGELOG.md`) and starts `Publish` and `Code` on
    that branch.
-2. `Publish` tests, builds and stages the package on npm with provenance, as
-   `@gander-mcp/osm-overpass-mcp` and `osm-overpass-mcp`.
+2. `Publish` tests, then `Build and Pack` packs the package as `@gander-mcp/osm-overpass-mcp`
+   and `osm-overpass-mcp`, and `Attest and Stage` stages both tarballs on npm with provenance.
+   Only the second job can request an OIDC token, and it installs and builds nothing.
 3. When it is green, approve both packages with 2FA: `npm stage list`,
    `npm stage approve <stage-id>`.
 4. Then merge the PR with a **merge commit**. `Tag Release` tags `vX.Y.Z`,
@@ -106,7 +107,7 @@ It publishes the `server.json` of the tag, so tags without that file cannot be
 listed. A listed version cannot be replaced: fix metadata in the next patch. To
 upgrade `mcp-publisher`, change `MCP_PUBLISHER_VERSION` in `registry.yml`.
 
-To publish an image again, run `Docker` on its tag
+To publish an image again, run `Docker` on its tag, which needs a published GitHub Release
 (`gh workflow run docker.yml --ref vX.Y.Z`). To build that tag with the workflow
 from a branch, run
 `gh workflow run docker.yml --ref <branch> -f version=X.Y.Z`. Such an image is
@@ -131,13 +132,23 @@ Trusted Publisher for both packages (GitHub Actions,
 Run the `Preview` workflow on a branch that contains `preview.yml` and pick
 `patch`/`minor`/`major` (`gh workflow run preview.yml --ref <branch> -f bump=minor`).
 It publishes `X.Y.Z-preview.<run number>` without a commit or a tag. The number is the
-run number of the workflow, so it only grows and does not restart for a new version:
+run number of the workflow, so it only grows and does not restart for a new version.
+As in `Publish`, `Build and Pack` makes the tarball and `Stage on npm` only stages it:
 
 - `@gander-mcp/osm-overpass-mcp` is staged on npm under `preview`. Approve it with
   2FA: `npm stage list`, `npm stage approve <stage-id>`.
 - `ghcr.io/gander-mcp/osm-overpass-mcp:X.Y.Z-preview.N` is pushed at once, and
   `:preview` moves to it. `preview` follows the latest run from any branch and
-  the image is neither signed nor scanned. `latest` does not move.
+  the image is signed with `cosign` but not scanned. `latest` does not move.
+
+To check a preview image (the release command in the usage docs rejects it):
+
+```sh
+cosign verify ghcr.io/gander-mcp/osm-overpass-mcp:X.Y.Z-preview.N \
+  --certificate-identity-regexp '^https://github\.com/gander-mcp/osm-overpass-mcp/\.github/workflows/preview\.yml@refs/heads/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository gander-mcp/osm-overpass-mcp
+```
 
 Start a new run to try again: a re-run keeps the number, which npm refuses.
 

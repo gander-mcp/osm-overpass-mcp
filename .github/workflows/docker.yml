@@ -87,6 +87,11 @@ jobs:
             echo "::error::Not a release version: $VERSION"
             exit 1
           fi
+          # A draft or a missing release leaves this empty or "true".
+          if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft)" != "false" ]; then
+            echo "::error::No published GitHub Release for v$VERSION."
+            exit 1
+          fi
           LATEST=false
           if [ "$(gh release view --json tagName --jq .tagName)" = "v$VERSION" ]; then
             LATEST=true
