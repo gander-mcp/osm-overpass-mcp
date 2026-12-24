@@ -49,9 +49,8 @@ out/
 .eslintcache
 *.tsbuildinfo
 
-# ck-search (semantic code search index/config)
+# ck-search (semantic code search index)
 .ck/
-.ckignore
 
 # Playwright MCP (local state)
 .playwright-mcp/
