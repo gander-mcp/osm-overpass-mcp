@@ -107,7 +107,7 @@ It publishes the `server.json` of the tag, so tags without that file cannot be
 listed. A listed version cannot be replaced: fix metadata in the next patch. To
 upgrade `mcp-publisher`, change `MCP_PUBLISHER_VERSION` in `registry.yml`.
 
-To publish an image again, run `Docker` on its tag
+To publish an image again, run `Docker` on its tag, which needs a published GitHub Release
 (`gh workflow run docker.yml --ref vX.Y.Z`). To build that tag with the workflow
 from a branch, run
 `gh workflow run docker.yml --ref <branch> -f version=X.Y.Z`. Such an image is
