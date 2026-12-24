@@ -131,6 +131,8 @@ Trusted Publisher for both packages (GitHub Actions,
 
 Run the `Preview` workflow on a branch that contains `preview.yml` and pick
 `patch`/`minor`/`major` (`gh workflow run preview.yml --ref <branch> -f bump=minor`).
+`target` picks what to publish: `docker` (default, the image only), `npm` (the
+package only) or `both` (`-f target=both`). Releases always publish everything.
 It publishes `X.Y.Z-preview.<run number>` without a commit or a tag. The number is the
 run number of the workflow, so it only grows and does not restart for a new version.
 As in `Publish`, `Build and Pack` makes the tarball and `Stage on npm` only stages it:

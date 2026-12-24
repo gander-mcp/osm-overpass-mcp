@@ -1,10 +1,11 @@
 name: Preview
 # Manual run: Actions tab (pick the branch), or
-# `gh workflow run preview.yml --ref <branch> -f bump=minor`.
+# `gh workflow run preview.yml --ref <branch> -f bump=minor -f target=both`.
 
-# Stages X.Y.Z-preview.<run number> on npm (tag `preview`) and pushes its image
-# to ghcr.io (tags X.Y.Z-preview.<run number> and `preview`). Nothing is
-# committed or tagged; `latest` does not move on either.
+# `target` picks what X.Y.Z-preview.<run number> publishes: its image on
+# ghcr.io (tags X.Y.Z-preview.<run number> and `preview`), its package staged on
+# npm (tag `preview`), or both. Nothing is committed or tagged; `latest` does not
+# move on either.
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +17,14 @@ on:
           - patch
           - minor
           - major
+      target:
+        description: What to publish
+        type: choice
+        default: docker
+        options:
+          - docker
+          - npm
+          - both
 
 permissions:
   contents: read
@@ -30,6 +39,7 @@ jobs:
   # Dependency code runs only here, out of reach of the OIDC token.
   build:
     name: Build and Pack
+    if: inputs.target != 'docker'
     needs: code
     runs-on: ubuntu-26.04
     permissions:
@@ -135,6 +145,7 @@ jobs:
 
   image:
     name: Build and push the image
+    if: inputs.target != 'npm'
     needs: code
     runs-on: ubuntu-26.04
     permissions:
