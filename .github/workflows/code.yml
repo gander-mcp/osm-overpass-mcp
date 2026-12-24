@@ -68,4 +68,25 @@ jobs:
         run: npm run build
       # Releases build the image after merge, too late to find a broken Dockerfile.
       - name: Build the image
-        run: docker build .
+        run: docker build -t app .
+      # The healthcheck covers HTTP only; stdio has to answer `initialize` itself.
+      - name: Check both transports in the image
+        run: |
+          id=$(docker run -d app)
+          trap 'docker rm -f "$id" >/dev/null' EXIT
+          for _ in $(seq 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' "$id")
+            [ "$status" = healthy ] && break
+            sleep 1
+          done
+          if [ "$status" != healthy ]; then
+            echo "HTTP container is $status"
+            docker logs "$id"
+            exit 1
+          fi
+          request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
+          # stdin stays open for a moment: the server exits when it closes.
+          response=$({ echo "$request"; sleep 5; } |
+            timeout 30 docker run -i --rm --no-healthcheck app --transport stdio)
+          echo "$response"
+          grep -q '"serverInfo"' <<<"$response"
