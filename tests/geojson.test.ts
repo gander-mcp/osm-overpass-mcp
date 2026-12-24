@@ -7,6 +7,19 @@ import {
 } from "../src/geojson.ts";
 
 describe("toGeoJson", () => {
+  it("fails the conversion for a field of the wrong type", () => {
+    for (const element of [
+      { type: "node", id: 1, members: {} },
+      { type: "way", id: 1, geometry: {} },
+      { type: "way", id: 1, nodes: " " },
+      { type: "node", id: { toString: 0 } },
+    ]) {
+      const body = JSON.stringify({ elements: [element] });
+      expect(() => toGeoJson(body)).toThrow(GeoJsonConversionError);
+      expect(() => toGeoJson(body)).toThrow("set geojson to false");
+    }
+  });
+
   const convert = (...elements: object[]) =>
     toGeoJson(JSON.stringify({ elements }));
   const node = { type: "node", id: 1, lat: 1, lon: 1 };

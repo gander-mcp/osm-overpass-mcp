@@ -180,13 +180,7 @@ function assertBoundedRelations(elements: Element[]): void {
   }
 }
 
-/**
- * Convert a raw Overpass JSON response body into a GeoJSON `FeatureCollection`.
- * Throws {@link GeoJsonConversionError} if the body is not Overpass JSON, its
- * `remark` reports a runtime error, an element has no geometry, or its relations
- * form a cycle or expand past the point budget.
- */
-export function toGeoJson(rawBody: string): FeatureCollection {
+function convert(rawBody: string): FeatureCollection {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawBody);
@@ -255,6 +249,24 @@ export function toGeoJson(rawBody: string): FeatureCollection {
     );
   }
   return collection;
+}
+
+/**
+ * Convert a raw Overpass JSON response body into a GeoJSON `FeatureCollection`.
+ * Throws {@link GeoJsonConversionError} if the body is not Overpass JSON, its
+ * `remark` reports a runtime error, an element has no geometry, or its relations
+ * form a cycle or expand past the point budget.
+ */
+export function toGeoJson(rawBody: string): FeatureCollection {
+  try {
+    return convert(rawBody);
+  } catch (err) {
+    if (err instanceof GeoJsonConversionError) throw err;
+    // The checks above do not cover every field, so a wrong type ends up here.
+    throw new GeoJsonConversionError(
+      `response cannot be converted (${(err as Error).message}); set geojson to false`,
+    );
+  }
 }
 
 /**
