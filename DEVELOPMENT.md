@@ -86,8 +86,9 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
 1. Run the `Release` workflow and pick `patch`/`minor`/`major`. It opens a PR
    from `release/X.Y.Z` (version in `package.json` and `server.json`, `CHANGELOG.md`) and starts `Publish` on
    that branch.
-2. `Publish` tests, builds and stages the package on npm with provenance, as
-   `@gander-mcp/osm-overpass-mcp` and `osm-overpass-mcp`.
+2. `Publish` tests, then `Build and Pack` packs the package as `@gander-mcp/osm-overpass-mcp`
+   and `osm-overpass-mcp`, and `Attest and Stage` stages both tarballs on npm with provenance.
+   Only the second job can request an OIDC token, and it installs and builds nothing.
 3. When it is green, approve both packages with 2FA: `npm stage list`,
    `npm stage approve <stage-id>`.
 4. Then merge the PR with a **merge commit**. `Tag Release` tags `vX.Y.Z`,
@@ -131,7 +132,8 @@ Trusted Publisher for both packages (GitHub Actions,
 Run the `Preview` workflow on a branch that contains `preview.yml` and pick
 `patch`/`minor`/`major` (`gh workflow run preview.yml --ref <branch> -f bump=minor`).
 It publishes `X.Y.Z-preview.<run number>` without a commit or a tag. The number is the
-run number of the workflow, so it only grows and does not restart for a new version:
+run number of the workflow, so it only grows and does not restart for a new version.
+As in `Publish`, `Build and Pack` makes the tarball and `Stage on npm` only stages it:
 
 - `@gander-mcp/osm-overpass-mcp` is staged on npm under `preview`. Approve it with
   2FA: `npm stage list`, `npm stage approve <stage-id>`.
