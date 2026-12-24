@@ -21,6 +21,11 @@ on:
 permissions:
   contents: read
 
+# A literal name: in a called workflow, github.workflow is the caller's.
+concurrency:
+  group: registry-publish
+  cancel-in-progress: false
+
 jobs:
   publish:
     name: Publish to the MCP Registry
@@ -45,6 +50,7 @@ jobs:
             github.com:443
             registry.modelcontextprotocol.io:443
             registry.npmjs.org:443
+            rekor.sigstore.dev:443
             release-assets.githubusercontent.com:443
             tuf-repo-cdn.sigstore.dev:443
 
@@ -74,6 +80,15 @@ jobs:
         with:
           ref: refs/tags/v${{ steps.version.outputs.version }}
           persist-credentials: false
+
+      - name: Check the versions in server.json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! jq -e --arg v "$VERSION" '.version == $v and all(.packages[]; .version == $v)' server.json >/dev/null; then
+            echo "::error::server.json of v$VERSION names another version."
+            exit 1
+          fi
 
       # The registry reads mcpName from the published package.
       - name: Check the npm package
