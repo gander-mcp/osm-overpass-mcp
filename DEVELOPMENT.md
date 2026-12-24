@@ -69,7 +69,7 @@ gh act pull_request -W .github/workflows/docs.yml -j build \
   -P ubuntu-26.04=catthehacker/ubuntu:act-latest
 ```
 
-Do not run `release.yml`, `publish.yml`, `preview.yml` or `docker.yml` this way, and do not pass
+Do not run `release.yml`, `publish.yml`, `preview.yml`, `docker.yml` or `registry.yml` this way, and do not pass
 a token: they push branches and publish packages. A local run does not replace a
 run on GitHub, for example it produces no StepSecurity report.
 
@@ -84,7 +84,7 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
 ## Releasing
 
 1. Run the `Release` workflow and pick `patch`/`minor`/`major`. It opens a PR
-   from `release/X.Y.Z` (version and `CHANGELOG.md`) and starts `Publish` on
+   from `release/X.Y.Z` (version in `package.json` and `server.json`, `CHANGELOG.md`) and starts `Publish` on
    that branch.
 2. `Publish` tests, builds and stages the package on npm with provenance, as
    `@gander-mcp/osm-overpass-mcp` and `osm-overpass-mcp`.
@@ -94,6 +94,17 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
    creates the GitHub Release with a tarball and `sbom.json`, and calls `Docker`,
    which pushes `ghcr.io/gander-mcp/osm-overpass-mcp:X.Y.Z` with a provenance
    attestation and a keyless `cosign` signature. A Trivy report goes to code scanning and does not block.
+   `Tag Release` also calls `Registry`, which lists the version in the
+   [MCP Registry](https://registry.modelcontextprotocol.io) as
+   `io.github.gander-mcp/osm-overpass-mcp`. It logs in with GitHub OIDC and needs
+   no secret. A failure there does not affect the rest of the release.
+
+If the registry job failed, for example because the npm package was not approved
+yet, run `Registry` on the tag (`gh workflow run registry.yml --ref vX.Y.Z`), or
+from a branch with `gh workflow run registry.yml --ref <branch> -f version=X.Y.Z`.
+It publishes the `server.json` of the tag, so tags without that file cannot be
+listed. A listed version cannot be replaced: fix metadata in the next patch. To
+upgrade `mcp-publisher`, change `MCP_PUBLISHER_VERSION` in `registry.yml`.
 
 To publish an image again, run `Docker` on its tag
 (`gh workflow run docker.yml --ref vX.Y.Z`). To build that tag with the workflow
@@ -136,7 +147,7 @@ direct publishing: anyone who can push can edit `preview.yml` on a branch.
 
 ### Blocked outbound traffic
 
-The publishing jobs in `publish.yml`, `docker.yml` and `preview.yml` run harden-runner with
+The publishing jobs in `publish.yml`, `docker.yml`, `registry.yml` and `preview.yml` run harden-runner with
 `egress-policy: block`. If a run fails to reach a host, open the StepSecurity
 report linked in its log, check that the host is expected, and add `host:443` to
 `allowed-endpoints` of that job. Other jobs only record their traffic.
