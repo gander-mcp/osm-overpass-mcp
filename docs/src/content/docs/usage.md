@@ -254,7 +254,7 @@ To run unreleased code, build the image yourself from a clone:
 `docker build -t osm-overpass-mcp .`
 
 The image serves HTTP on port 3000 and already sets `OVERPASS_MCP_HOST=0.0.0.0`.
-Its health check requests `/` on `127.0.0.1` and does not contact Overpass, so:
+Its health check requests `/health` on `127.0.0.1` and does not contact Overpass, so:
 
 - If you set `OVERPASS_MCP_HOST` to one specific address, the container shows as
   unhealthy. Keep `0.0.0.0` or `::`.

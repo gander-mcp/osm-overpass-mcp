@@ -513,11 +513,13 @@ describe("container healthcheck", () => {
       env,
       timeout: 5000,
     });
-    const [stderr] = await Promise.all([
+    const [stderr, [, signal]] = await Promise.all([
       text(check.stderr),
       once(check, "close"),
     ]);
     expect(stderr).toBe("");
+    // A signal means the spawn timeout killed a check that never finished.
+    expect(signal).toBe(null);
   });
 
   it("passes with an unbracketed IPv6 address as the allowed name", async () => {
@@ -647,9 +649,9 @@ describe("hello page", () => {
   });
 
   // `fetch` cannot set `Host`, so use `node:http`.
-  const get = (headers: Record<string, string> = {}) =>
+  const get = (headers: Record<string, string> = {}, path = "/") =>
     new Promise<IncomingMessage>((resolve, reject) => {
-      request({ host: "127.0.0.1", port, path: "/", headers }, resolve)
+      request({ host: "127.0.0.1", port, path, headers }, resolve)
         .on("error", reject)
         .end();
     });
@@ -720,6 +722,15 @@ describe("hello page", () => {
     const res = await get({ Host: "evil.example" });
     res.resume();
     expect(res.statusCode).toBe(403);
+  });
+
+  it("answers the health endpoint under the same Host rules", async () => {
+    const res = await get({}, "/health");
+    expect(res.statusCode).toBe(200);
+    expect(await text(res)).toBe("ok");
+    const foreign = await get({ Host: "evil.example" }, "/health");
+    foreign.resume();
+    expect(foreign.statusCode).toBe(403);
   });
 });
 
