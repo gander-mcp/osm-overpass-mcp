@@ -98,6 +98,7 @@ function main() {
     );
     return clientAddress.run(client, () => handler.fetch(c.req.raw));
   });
+  app.get("/health", (c) => c.text("ok"));
   app.get("/", (c) => {
     // A TLS proxy forwards plain HTTP, so only this header tells the public scheme.
     const https = c.req.header("x-forwarded-proto") === "https";

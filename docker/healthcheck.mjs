@@ -12,6 +12,7 @@ const host = isIPv6(name) ? `[${name}]` : name;
 get(
   {
     host: "127.0.0.1",
+    path: "/health",
     // Blank counts as unset, as in the server.
     port: OVERPASS_MCP_PORT?.trim() || 3000,
     headers: { host },
