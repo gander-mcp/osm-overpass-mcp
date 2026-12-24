@@ -84,7 +84,7 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
 ## Releasing
 
 1. Run the `Release` workflow and pick `patch`/`minor`/`major`. It opens a PR
-   from `release/X.Y.Z` (version in `package.json` and `server.json`, `CHANGELOG.md`) and starts `Publish` on
+   from `release/X.Y.Z` (version in `package.json` and `server.json`, `CHANGELOG.md`) and starts `Publish` and `Code` on
    that branch.
 2. `Publish` tests, then `Build and Pack` packs the package as `@gander-mcp/osm-overpass-mcp`
    and `osm-overpass-mcp`, and `Attest and Stage` stages both tarballs on npm with provenance.

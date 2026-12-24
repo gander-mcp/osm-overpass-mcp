@@ -26,7 +26,7 @@ jobs:
     permissions:
       contents: write # push the release branch
       pull-requests: write # open the PR
-      actions: write # start publish.yml
+      actions: write # start publish.yml and code.yml
     steps:
       # audit mode only (logs egress, doesn't block)
       - name: Harden Runner
@@ -61,6 +61,12 @@ jobs:
             -e "s#(osm-overpass-mcp)@[0-9]+\.[0-9]+\.[0-9]+#\1@$VERSION#g" \
             -e "s#(ghcr\.io/gander-mcp/osm-overpass-mcp):[0-9]+\.[0-9]+\.[0-9]+#\1:$VERSION#g" \
             docs/src/content/docs/usage.md
+          # The sed edits one file: a pin anywhere else would go stale unnoticed.
+          if grep -rnoE '(osm-overpass-mcp@|ghcr\.io/gander-mcp/osm-overpass-mcp:)[0-9]+\.[0-9]+\.[0-9]+' \
+            README.md docs/src/content | grep -v "[@:]${VERSION//./\\.}\$"; then
+            echo "::error::The pins above do not name $VERSION."
+            exit 1
+          fi
           jq --arg v "$VERSION" '.version = $v | .packages[].version = $v' server.json > "$RUNNER_TEMP/server.json"
           mv "$RUNNER_TEMP/server.json" server.json
 
@@ -78,3 +84,5 @@ jobs:
           After pushing a fix here, reject what is already staged and run Publish again."
 
           gh workflow run publish.yml --ref "$BRANCH"
+          # GITHUB_TOKEN's PR starts no workflows, so the PR's check has to be started here.
+          gh workflow run code.yml --ref "$BRANCH"
