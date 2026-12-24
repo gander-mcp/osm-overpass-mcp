@@ -95,8 +95,8 @@ jobs:
         run: |
           ARCHIVE=mcp-publisher_linux_amd64.tar.gz
           URL="https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION"
-          curl --fail --location --silent --show-error --remote-name "$URL/$ARCHIVE"
-          curl --fail --location --silent --show-error --remote-name "$URL/$ARCHIVE.sigstore.json"
+          curl --fail --location --proto '=https' --silent --show-error --remote-name "$URL/$ARCHIVE"
+          curl --fail --location --proto '=https' --silent --show-error --remote-name "$URL/$ARCHIVE.sigstore.json"
           cosign verify-blob \
             --bundle "$ARCHIVE.sigstore.json" \
             --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
