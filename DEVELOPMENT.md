@@ -137,7 +137,16 @@ run number of the workflow, so it only grows and does not restart for a new vers
   2FA: `npm stage list`, `npm stage approve <stage-id>`.
 - `ghcr.io/gander-mcp/osm-overpass-mcp:X.Y.Z-preview.N` is pushed at once, and
   `:preview` moves to it. `preview` follows the latest run from any branch and
-  the image is neither signed nor scanned. `latest` does not move.
+  the image is signed with `cosign` but not scanned. `latest` does not move.
+
+To check a preview image (the release command in the usage docs rejects it):
+
+```sh
+cosign verify ghcr.io/gander-mcp/osm-overpass-mcp:X.Y.Z-preview.N \
+  --certificate-identity-regexp '^https://github\.com/gander-mcp/osm-overpass-mcp/\.github/workflows/preview\.yml@refs/heads/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository gander-mcp/osm-overpass-mcp
+```
 
 Start a new run to try again: a re-run keeps the number, which npm refuses.
 
