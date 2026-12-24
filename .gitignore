@@ -9,17 +9,25 @@ Thumbs.db
 
 # Logs
 *.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
 logs/
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Code coverage
 coverage/
 *.lcov
+.nyc_output/
 
 # Environment
 .env
 .env.local
 .env.*.local
+
+# mcp-publisher tokens
+.mcpregistry_github_token
+.mcpregistry_registry_token
 
 # Local Compose overrides
 compose.override.yaml
@@ -30,6 +38,7 @@ CLAUDE.local.md
 
 # Dependencies
 node_modules/
+bun.lockb
 vendor/
 __pycache__/
 *.pyc
