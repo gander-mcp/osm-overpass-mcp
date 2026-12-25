@@ -350,7 +350,9 @@ A complete stack. Point the DNS name at the host and open ports 80 and 443;
 Caddy gets the certificate itself. It reads a request body before it connects to
 the server and gives the client 10 seconds to send it, so a stalled upload holds
 no server connection. This example does not limit requests per client; only the
-server's cap on requests in progress applies.
+server's cap on requests in progress applies. It needs Docker Engine 27 or newer
+on Linux: the stack's network has IPv6 enabled, so that IPv6 clients keep their
+own addresses.
 
 ```yaml
 services:
@@ -379,6 +381,10 @@ services:
     volumes:
       - caddy-data:/data
 
+networks:
+  default:
+    enable_ipv6: true
+
 configs:
   caddyfile:
     content: |
@@ -405,8 +411,10 @@ volumes:
 
 A complete stack. Point the DNS name at the host, open port 443 and put the
 certificate and key for that name in `certs/fullchain.pem` and
-`certs/privkey.pem`; this stack does not obtain or renew them. In the inline
-config `$$` is Compose syntax for `$`.
+`certs/privkey.pem`; this stack does not obtain or renew them. It needs Docker
+Engine 27 or newer on Linux: the stack's network has IPv6 enabled, so that IPv6
+clients keep their own addresses. In the inline config `$$` is Compose syntax for
+`$`.
 
 ```yaml
 services:
@@ -432,26 +440,43 @@ services:
     volumes:
       - ./certs:/etc/nginx/certs:ro
 
+networks:
+  default:
+    enable_ipv6: true
+
 configs:
   nginx-conf:
     content: |
-      # Per client IP. One tool call takes a few HTTP requests.
-      limit_req_zone $$binary_remote_addr zone=mcp:10m rate=30r/m;
-      limit_conn_zone $$binary_remote_addr zone=mcp-conn:10m;
+      # An IPv4 client is its address; an IPv6 client owns its whole /64, the
+      # first four groups. "::" stands for a run of zero groups.
+      map $$remote_addr $$client_net {
+        default $$remote_addr;
+        ~^(?<net>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+:[0-9a-f]+): $$net;
+        ~^(?<net>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+):: $$net:0;
+        ~^(?<net>[0-9a-f]+:[0-9a-f]+):: $$net:0:0;
+        ~^(?<net>[0-9a-f]+)::(?<fourth>[0-9a-f]+):[0-9a-f]+:[0-9a-f]+:[0-9a-f]+:[0-9a-f]+ $$net:0:0:$$fourth;
+        ~^(?<net>[0-9a-f]+):: $$net:0:0:0;
+      }
+
+      # Per client. One tool call takes a few HTTP requests.
+      limit_req_zone $$client_net zone=mcp:10m rate=30r/m;
+      limit_conn_zone $$client_net zone=mcp-conn:10m;
 
       server {
         listen 443 ssl;
+        listen [::]:443 ssl;
         server_name mcp.example.com;
         ssl_certificate /etc/nginx/certs/fullchain.pem;
         ssl_certificate_key /etc/nginx/certs/privkey.pem;
 
         # Docker DNS: finds the server again after its container is recreated.
-        resolver 127.0.0.11 valid=10s;
+        # IPv4 only, as the server does not listen on IPv6.
+        resolver 127.0.0.11 valid=10s ipv6=off;
 
         location / {
           limit_req zone=mcp burst=20 nodelay;
           limit_req_status 429;
-          # Requests open at once per client IP.
+          # Requests open at once per client.
           limit_conn mcp-conn 10;
           limit_conn_status 429;
 
