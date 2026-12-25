@@ -209,14 +209,17 @@ DockFlare examples limit neither.
 The server also has fixed limits, for every request:
 
 - A request body over 256 KiB gets `413`.
+- A batch that cancels one of its own requests gets `400`.
 - `subscriptions/listen` is refused: the server publishes no change events.
 - At most 256 connections are open at once; more are closed.
 - With `OVERPASS_MCP_TRUST_PROXY` at 0, one client address (an IPv6 /64) holds at
   most 32 of them; loopback addresses are exempt. Behind a proxy, set the
   variable: otherwise all clients share the proxy's 32. Docker's userland proxy
-  can also show every client as one bridge address. With a trusted proxy there is
-  no such cap, so limit open requests per client at the proxy. Many addresses can
-  still fill all 256.
+  can also show every client as one bridge address.
+- With a trusted proxy, the cap is on requests in progress instead: one client
+  address has at most 32, and more get `429`. A request from a loopback address
+  without `X-Forwarded-For`, such as the health check, is exempt. Many addresses
+  can still fill all 256 connections.
 - A request not fully received within 30 seconds closes its connection. A tool
   call may take longer than that.
 - A response still open 30 seconds after `OVERPASS_TIMEOUT_MS` has passed
@@ -331,7 +334,8 @@ networks:
     external: true
 ```
 
-This example does not limit concurrent requests per client. Add a Cloudflare
+This example does not limit concurrent requests per client; only the server's cap
+of 32 applies. Add a Cloudflare
 [rate limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/)
 for the host name. It slows a client that sends many requests, but does not cap
 how many it holds open.
@@ -345,8 +349,8 @@ login.
 A complete stack. Point the DNS name at the host and open ports 80 and 443;
 Caddy gets the certificate itself. It reads a request body before it connects to
 the server and gives the client 10 seconds to send it, so a stalled upload holds
-no server connection. This example does not limit requests per client, concurrent
-ones included.
+no server connection. This example does not limit requests per client; only the
+server's cap on requests in progress applies.
 
 ```yaml
 services:

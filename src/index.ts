@@ -11,7 +11,9 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { loadConfig } from "./config.ts";
 import { landingPage } from "./landing.ts";
 import {
+  cancelsOwnRequest,
   capConnections,
+  capRequests,
   clientAddress,
   Limiter,
   resolveClient,
@@ -81,8 +83,8 @@ function main() {
     allowedOrigins: allowed,
     maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
   });
-  // A response that never ends, such as to a cancelled call in a batch, would hold its
-  // connection forever. The margin over the time limit is for a slow request body.
+  // A response that never ends would hold its connection forever. The margin over the
+  // time limit is for a slow request body.
   const deadlineMs = Math.min(
     config.timeoutMs + REQUEST_TIMEOUT_MS,
     MAX_TIMER_MS,
@@ -91,6 +93,14 @@ function main() {
     const { outgoing } = c.env as HttpBindings;
     const deadline = setTimeout(() => outgoing.destroy(), deadlineMs);
     outgoing.once("close", () => clearTimeout(deadline));
+    // The SDK never answers a cancelled request, so the response would stay open.
+    if (cancelsOwnRequest((c.var as { parsedBody?: unknown }).parsedBody)) {
+      const message = "Bad Request: a batch must not cancel its own request";
+      return c.json(
+        { jsonrpc: "2.0", error: { code: -32600, message }, id: null },
+        400,
+      );
+    }
     const client = resolveClient(
       getConnInfo(c).remote.address,
       c.req.header("x-forwarded-for"),
@@ -108,7 +118,7 @@ function main() {
   // Logs only once the port is open: a taken port must not report success.
   const server = serve(
     {
-      fetch: app.fetch,
+      fetch: capRequests(app.fetch, limits.trustProxy),
       hostname: host,
       port,
       serverOptions: {

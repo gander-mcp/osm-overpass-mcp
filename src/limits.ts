@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { EventEmitter } from "node:events";
 import { BlockList, isIP, isIPv6, type Socket } from "node:net";
+import type { HttpBindings } from "@hono/node-server";
 import type { Config } from "./config.ts";
 
 /** Address of the client whose HTTP request is being served. */
@@ -43,16 +44,21 @@ export function resolveClient(
   return address && subnet(address);
 }
 
-const MAX_CONNECTIONS_PER_CLIENT = 32;
+/** Open connections, or behind a trusted proxy requests in progress. */
+const MAX_OPEN_PER_CLIENT = 32;
 
 /** The health check and a proxy on the same host connect from here. */
 const loopback = new BlockList();
 loopback.addSubnet("127.0.0.0", 8);
 loopback.addAddress("::1", "ipv6");
 
+function isLoopback(address: string): boolean {
+  return loopback.check(address, isIPv6(address) ? "ipv6" : "ipv4");
+}
+
 /**
  * Without a trusted proxy each connection address is a client: close its connections over
- * the cap. Behind a proxy they all have the proxy's address, so there is no cap.
+ * the cap. Behind a proxy they all have the proxy's address: see {@link capRequests}.
  */
 export function capConnections(server: EventEmitter, trustProxy: number): void {
   if (trustProxy > 0) return;
@@ -61,10 +67,10 @@ export function capConnections(server: EventEmitter, trustProxy: number): void {
     const address = socket.remoteAddress;
     // No address: the peer is gone already.
     if (!address) return;
-    if (loopback.check(address, isIPv6(address) ? "ipv6" : "ipv4")) return;
+    if (isLoopback(address)) return;
     const key = subnet(address);
     const count = open.get(key) ?? 0;
-    if (count >= MAX_CONNECTIONS_PER_CLIENT) {
+    if (count >= MAX_OPEN_PER_CLIENT) {
       socket.destroy();
       return;
     }
@@ -75,6 +81,76 @@ export function capConnections(server: EventEmitter, trustProxy: number): void {
       else open.delete(key);
     });
   });
+}
+
+/** `env` is what `@hono/node-server` passes along: {@link HttpBindings} over HTTP/1. */
+type Fetch = (request: Request, env: object) => Response | Promise<Response>;
+
+/**
+ * Behind a trusted proxy, cap the requests in progress per client: over the cap the
+ * answer is 429. A request holds its place until its response or its connection closes.
+ */
+export function capRequests(fetch: Fetch, trustProxy: number): Fetch {
+  if (trustProxy === 0) return fetch;
+  const open = new Map<string, number>();
+  /** The release functions of the requests in progress on each connection. */
+  const pending = new WeakMap<Socket, Set<() => void>>();
+
+  const releasesOf = (socket: Socket) => {
+    const known = pending.get(socket);
+    if (known) return known;
+    const releases = new Set<() => void>();
+    pending.set(socket, releases);
+    // One listener per connection: a pipelining client has many requests on it.
+    socket.once("close", () => {
+      for (const release of releases) release();
+    });
+    return releases;
+  };
+
+  return (request, env) => {
+    const { incoming, outgoing } = env as HttpBindings;
+    const peer = incoming.socket.remoteAddress;
+    const forwarded = request.headers.get("x-forwarded-for") ?? undefined;
+    // A local call, such as the health check: a proxied one carries the header.
+    if (forwarded === undefined && peer && isLoopback(peer)) {
+      return fetch(request, env);
+    }
+    const client = resolveClient(peer, forwarded, trustProxy) ?? "unknown";
+    const count = open.get(client) ?? 0;
+    if (count >= MAX_OPEN_PER_CLIENT) {
+      return new Response("Too many requests from your address in progress", {
+        status: 429,
+      });
+    }
+    open.set(client, count + 1);
+    const releases = releasesOf(incoming.socket);
+    const release = () => {
+      // Once only: both the response and the connection may report a close.
+      if (!releases.delete(release)) return;
+      const left = (open.get(client) ?? 1) - 1;
+      if (left) open.set(client, left);
+      else open.delete(client);
+    };
+    releases.add(release);
+    // A keep-alive connection outlives the response. A pipelined response still waiting
+    // for the connection is not relied on to report a close; the connection's covers it.
+    outgoing.once("close", release);
+    return fetch(request, env);
+  };
+}
+
+/** Whether a batch cancels one of its own requests; such a request is never answered. */
+export function cancelsOwnRequest(body: unknown): boolean {
+  if (!Array.isArray(body)) return false;
+  const cancelled = new Set(
+    body
+      .filter((m) => m?.method === "notifications/cancelled")
+      .map((m) => m.params?.requestId),
+  );
+  return body.some(
+    (m) => m?.method && m.id !== undefined && cancelled.has(m.id),
+  );
 }
 
 /** A call refused by a limit; the message is meant for the caller. */
