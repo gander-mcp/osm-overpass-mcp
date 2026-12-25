@@ -227,7 +227,7 @@ describe("convertGeoJson", () => {
   });
 
   it("converts as toGeoJson does", async () => {
-    expect(await convertGeoJson(body)).toEqual(toGeoJson(body));
+    expect(await convertGeoJson(body)).toBe(JSON.stringify(toGeoJson(body)));
   });
 
   it("rejects a failed conversion", async () => {

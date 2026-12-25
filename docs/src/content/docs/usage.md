@@ -478,6 +478,7 @@ configs:
 - A GeoJSON conversion that takes over 5 seconds, outlasts the call's time limit
   or needs too much memory is stopped:
   `geojson: true` returns an error, and a raw result comes without map data.
+- A raw result whose GeoJSON is over 1,000,000 characters also comes without map data.
 - HTTP 429, 502 and 504 are retried, honouring `Retry-After`. Other errors are
   not retried.
 - The default time limit, 55s, is below the 60s after which many MCP clients give
