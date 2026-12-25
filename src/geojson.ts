@@ -4,6 +4,8 @@ import osm2geojson from "osm2geojson-lite";
 
 export const CONVERSION_TIMEOUT_MS = 5_000;
 const CONVERSION_MEMORY_MB = 512;
+/** A small body can convert to a huge collection, held in memory until the client has read it. */
+export const MAX_COLLECTION_CHARS = 1_000_000;
 // Tests run the `.ts` sources, the package runs `dist/*.js`.
 const WORKER = new URL(
   `./geojson-worker${extname(import.meta.url)}`,
@@ -273,18 +275,21 @@ export function toGeoJson(rawBody: string): FeatureCollection {
  * {@link toGeoJson} in a worker thread: it is synchronous and its cost cannot be told from the
  * input, so the worker is stopped at a time or memory limit, or when `signal` aborts. Every failure rejects with a
  * {@link GeoJsonConversionError}.
+ *
+ * Resolves with the collection as JSON, or with only its length when that is over
+ * {@link MAX_COLLECTION_CHARS}.
  */
 export function convertGeoJson(
   rawBody: string,
   timeoutMs = CONVERSION_TIMEOUT_MS,
   signal?: AbortSignal,
-): Promise<FeatureCollection> {
+): Promise<string | number> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(WORKER, {
       workerData: rawBody,
       resourceLimits: { maxOldGenerationSizeMb: CONVERSION_MEMORY_MB },
     });
-    let outcome: { collection?: FeatureCollection; error?: string } | undefined;
+    let outcome: { collection?: string | number; error?: string } | undefined;
     const timer = setTimeout(() => {
       outcome ??= {
         error: `the conversion took longer than ${timeoutMs} ms; query less data or set geojson to false`,

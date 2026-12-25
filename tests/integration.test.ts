@@ -910,42 +910,75 @@ describe("client limits", () => {
     });
   });
 
-  it("closes a cancelled batch by the response deadline", async () => {
-    // The deadline is the time limit plus 30 s; the cancelled call never gets an answer.
-    await withHttp({ OVERPASS_TIMEOUT_MS: "1000" }, 500, async (url) => {
-      const started = Date.now();
-      const post = request(url, {
+  const toolCall = {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name: "overpass_query", arguments: { query: "node(1);out;" } },
+  };
+
+  it("refuses a batch that cancels its own request", async () => {
+    await withHttp({}, 0, async (url, stub) => {
+      const reply = await fetch(url, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           accept: "application/json, text/event-stream",
         },
-      })
-        .on("error", () => {})
-        .on("response", (res) => res.on("error", () => {}).resume());
-      post.end(
-        JSON.stringify([
-          {
-            jsonrpc: "2.0",
-            id: 1,
-            method: "tools/call",
-            params: {
-              name: "overpass_query",
-              arguments: { query: "node(1);out;" },
-            },
-          },
+        body: JSON.stringify([
+          toolCall,
           {
             jsonrpc: "2.0",
             method: "notifications/cancelled",
             params: { requestId: 1 },
           },
         ]),
-      );
+        signal: AbortSignal.timeout(5000),
+      });
+      expect(reply.status).toBe(400);
+      expect(await reply.text()).toContain("must not cancel");
+      expect(stub.total).toBe(0);
+    });
+  });
+
+  it("behind a proxy, caps a client's requests until its connection drops", async () => {
+    const env = { OVERPASS_MCP_TRUST_PROXY: "1" };
+    await withHttp(env, 5000, async (url, stub) => {
+      const status = async (client: string) => {
+        const reply = await fetch(new URL("/health", url), {
+          headers: { "x-forwarded-for": client },
+          signal: AbortSignal.timeout(5000),
+        });
+        await reply.text();
+        return reply.status;
+      };
+      const head = `Host: 127.0.0.1:${url.port}\r\nX-Forwarded-For: 203.0.113.9\r\n`;
+      const body = JSON.stringify(toolCall);
+      const socket = createConnection(Number(url.port), url.hostname);
+      socket.on("error", () => {});
+      socket.resume();
       try {
-        await once(post, "close", { signal: AbortSignal.timeout(35_000) });
-        expect(Date.now() - started).toBeGreaterThan(30_000);
+        // A slow call, and behind it 31 requests whose answers wait for their turn.
+        socket.write(
+          `POST /mcp HTTP/1.1\r\n${head}` +
+            "Content-Type: application/json\r\n" +
+            "Accept: application/json, text/event-stream\r\n" +
+            `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}` +
+            `GET /health HTTP/1.1\r\n${head}\r\n`.repeat(31),
+        );
+        // All of them arrived at once, so they are counted once the call runs.
+        for (let i = 0; i < 50 && stub.total === 0; i++) await sleep(100);
+        expect(await status("203.0.113.9")).toBe(429);
+        expect(await status("198.51.100.4")).toBe(200);
+        socket.destroy();
+        // The server learns of the disconnect a moment later.
+        for (let i = 0; i < 50; i++) {
+          if ((await status("203.0.113.9")) === 200) break;
+          await sleep(100);
+        }
+        expect(await status("203.0.113.9")).toBe(200);
       } finally {
-        post.destroy();
+        socket.destroy();
       }
     });
   });

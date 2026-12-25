@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect } from "expect";
 import {
+  cancelsOwnRequest,
   capConnections,
+  capRequests,
   LimitedError,
   Limiter,
   resolveClient,
@@ -438,5 +440,94 @@ describe("capConnections", () => {
     }
     const proxied = setup(1);
     expect(many(100, () => proxied("10.0.0.2")).at(-1)?.destroyed).toBe(false);
+  });
+});
+
+describe("capRequests", () => {
+  const setup = (trustProxy = 1) => {
+    const capped = capRequests(() => new Response("ok"), trustProxy);
+    const connect = (remoteAddress = "10.0.0.2") =>
+      Object.assign(new EventEmitter(), { remoteAddress });
+    const send = async (
+      forwardedFor: string | undefined,
+      socket = connect(),
+    ) => {
+      const outgoing = new EventEmitter();
+      const headers = new Headers();
+      if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
+      const request = new Request("http://127.0.0.1/mcp", { headers });
+      const env = { incoming: { socket }, outgoing };
+      const { status } = await capped(request, env);
+      return { status, outgoing };
+    };
+    const fill = (forwardedFor: string, socket = connect()) =>
+      Promise.all(Array.from({ length: 32 }, () => send(forwardedFor, socket)));
+    return { connect, send, fill };
+  };
+
+  it("refuses the 33rd request in progress of one client, not another's", async () => {
+    const { send, fill } = setup();
+    const held = await fill("203.0.113.9");
+    expect(held.every((r) => r.status === 200)).toBe(true);
+    expect((await send("203.0.113.9")).status).toBe(429);
+    expect((await send("198.51.100.4")).status).toBe(200);
+    held[0]?.outgoing.emit("close");
+    expect((await send("203.0.113.9")).status).toBe(200);
+    expect((await send("203.0.113.9")).status).toBe(429);
+  });
+
+  it("frees the requests of a closed connection that got no close, each once", async () => {
+    const { connect, send, fill } = setup();
+    const socket = connect();
+    const held = await fill("203.0.113.9", socket);
+    expect(socket.listenerCount("close")).toBe(1);
+    held[0]?.outgoing.emit("close");
+    // The other 31 responses report nothing.
+    socket.emit("close");
+    held[1]?.outgoing.emit("close");
+    const again = await fill("203.0.113.9");
+    expect(again.every((r) => r.status === 200)).toBe(true);
+    expect((await send("203.0.113.9")).status).toBe(429);
+  });
+
+  it("caps nothing without a trusted proxy, and no local call", async () => {
+    const off = setup(0);
+    await off.fill("203.0.113.9");
+    expect((await off.send("203.0.113.9")).status).toBe(200);
+    const { connect, send, fill } = setup();
+    await fill("127.0.0.1");
+    // A forged header fills the loopback address; the health check still passes.
+    expect((await send("127.0.0.1")).status).toBe(429);
+    expect((await send(undefined, connect("127.0.0.1"))).status).toBe(200);
+  });
+});
+
+describe("cancelsOwnRequest", () => {
+  const call = { jsonrpc: "2.0", id: 1, method: "ping" };
+  const cancel = (requestId: unknown) => ({
+    jsonrpc: "2.0",
+    method: "notifications/cancelled",
+    params: { requestId },
+  });
+
+  it("finds a batch that cancels a request of its own, in either order", () => {
+    expect(cancelsOwnRequest([call, cancel(1)])).toBe(true);
+    expect(cancelsOwnRequest([cancel(1), call])).toBe(true);
+  });
+
+  it("passes other bodies", () => {
+    for (const body of [
+      undefined,
+      call,
+      cancel(1),
+      [call],
+      [cancel(1)],
+      // The SDK matches ids by type too.
+      [call, cancel("1")],
+      [call, cancel(2)],
+      [null, 1, { jsonrpc: "2.0", method: "notifications/cancelled" }],
+    ]) {
+      expect(cancelsOwnRequest(body)).toBe(false);
+    }
   });
 });

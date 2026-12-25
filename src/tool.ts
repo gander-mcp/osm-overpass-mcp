@@ -3,7 +3,6 @@ import type { Config } from "./config.ts";
 import {
   CONVERSION_TIMEOUT_MS,
   convertGeoJson,
-  type FeatureCollection,
   GeoJsonConversionError,
 } from "./geojson.ts";
 import { LimitedError, type Limiter } from "./limits.ts";
@@ -71,23 +70,27 @@ const text = (body: string, isError = false): TextResult => ({
   ...(isError ? { isError: true } : {}),
 });
 
-const result = (body: string): TextResult =>
-  body.length > MAX_RESULT_CHARS
-    ? text(
-        `Result too large (${body.length} characters, limit ${MAX_RESULT_CHARS}). Narrow the query or limit the output, e.g. 'out 100;'.`,
+/** A number is the length of a body that was too large to be handed over. */
+const result = (body: string | number): TextResult =>
+  typeof body === "string" && body.length <= MAX_RESULT_CHARS
+    ? text(body)
+    : text(
+        `Result too large (${typeof body === "string" ? body.length : body} characters, limit ${MAX_RESULT_CHARS}). Narrow the query or limit the output, e.g. 'out 100;'.`,
         true,
-      )
-    : text(body);
+      );
 
 /** A raw result, with GeoJSON for the map view when the body allows it. */
 const withMap = async (
   body: string,
-  convert: (body: string) => Promise<FeatureCollection>,
+  convert: (body: string) => Promise<string | number>,
 ): Promise<TextResult> => {
   const res = result(body);
   if (res.isError) return res;
   try {
-    return { ...res, _meta: { [MAP_DATA_KEY]: await convert(body) } };
+    const collection = await convert(body);
+    // Too large to send: no map.
+    if (typeof collection === "number") return res;
+    return { ...res, _meta: { [MAP_DATA_KEY]: JSON.parse(collection) } };
   } catch {
     // The map is optional: no conversion failure may break the raw result.
     return res;
@@ -171,7 +174,7 @@ async function answer(
       );
     }
     try {
-      return result(JSON.stringify(await convert(res.body)));
+      return result(await convert(res.body));
     } catch (err) {
       if (err instanceof GeoJsonConversionError) {
         return text(

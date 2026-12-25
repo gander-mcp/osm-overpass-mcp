@@ -178,6 +178,44 @@ describe("handleOverpassQuery", () => {
     });
   });
 
+  it("does not send a collection much larger than its response", async () => {
+    const node = (id: number) => ({
+      type: "node",
+      id,
+      lat: 1.2345678901234567,
+      lon: 2.345678901234567,
+    });
+    const nodes = Array.from({ length: 1000 }, (_, i) => 1 + (i % 2));
+    const ways = Array.from({ length: 40 }, (_, id) => ({
+      type: "way",
+      id,
+      nodes,
+    }));
+    const body = JSON.stringify({ elements: [node(1), node(2), ...ways] });
+    expect(body.length).toBeLessThan(MAX_RESULT_CHARS);
+    const deps = {
+      config: {
+        ...config,
+        endpoint: "http://127.0.0.1/api/interpreter",
+        timeoutMs: 10_000,
+      },
+      runQuery: okBody(body),
+    };
+
+    const raw = await handleOverpassQuery({ query: "q" }, deps);
+    expect(raw.content[0]?.text).toBe(body);
+    expect(raw._meta).toBeUndefined();
+
+    const geojson = await handleOverpassQuery(
+      { query: "q", geojson: true },
+      deps,
+    );
+    expect(geojson.isError).toBe(true);
+    expect(geojson.content[0]?.text).toMatch(
+      /^Result too large \(\d{7} characters, limit 200000\)/,
+    );
+  });
+
   it("returns a raw result it cannot draw without map data", async () => {
     for (const body of [
       "<osm/>",
