@@ -57,7 +57,7 @@
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "26.6.12",
     "expect": "30.5.2",
