@@ -37,7 +37,7 @@ jobs:
       packages: write # push to ghcr.io
       id-token: write # sign the provenance attestation and the image
       attestations: write # build provenance attestation
-      security-events: write # upload the Trivy report
+      security-events: write # upload the Trivy and Grype reports
     env:
       IMAGE: ghcr.io/${{ github.repository }}
     steps:
@@ -56,9 +56,11 @@ jobs:
             get.trivy.dev:443
             ghcr.io:443
             github.com:443
+            grype.anchore.io:443
             mirror.gcr.io:443
             pkg-containers.githubusercontent.com:443
             production.cloudfront.docker.com:443
+            raw.githubusercontent.com:443
             registry-1.docker.io:443
             registry.npmjs.org:443
             rekor.sigstore.dev:443
@@ -180,3 +182,27 @@ jobs:
         with:
           sarif_file: trivy.sarif
           category: trivy-image
+
+      # The image is already published, so a scanner failure must not fail the release.
+      - name: Scan with Grype
+        id: grype
+        continue-on-error: true
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          fail-build: false
+          output-format: sarif
+          output-file: grype.sarif
+
+      - name: Upload the Grype report
+        # A failed scan leaves an empty report behind.
+        if: steps.grype.outcome == 'success'
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: grype.sarif
+          category: grype-image
+
+      # The action itself warns about findings.
+      - name: Warn about a failed Grype scan
+        if: steps.grype.outcome == 'failure'
+        run: echo "::warning::The Grype scan failed."

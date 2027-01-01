@@ -39,8 +39,9 @@ The `Scorecard` workflow runs OpenSSF Scorecard weekly, on push to `main` and on
 demand. Findings go to code scanning and the score is public.
 
 The `Informational` workflow runs daily and on demand. It audits the root package
-and `docs/` at `moderate` and blocks nothing. GitHub disables the schedule after
-60 days without repository activity.
+and `docs/` at `moderate`, scans the published `latest` image with Trivy and
+Grype, and blocks nothing. Image findings go to code scanning and show a warning.
+GitHub disables the schedule after 60 days without repository activity.
 
 The documentation site is an Astro Starlight project in `docs/`, with pages in
 `docs/src/content/docs/`. The `Docs` workflow builds it on pull requests and
@@ -94,7 +95,7 @@ described in [docs/src/content/docs/testing.md](docs/src/content/docs/testing.md
 4. Then merge the PR with a **merge commit**. `Tag Release` tags `vX.Y.Z`,
    creates the GitHub Release with a tarball and `sbom.json`, and calls `Docker`,
    which pushes `ghcr.io/gander-mcp/osm-overpass-mcp:X.Y.Z` with a provenance
-   attestation and a keyless `cosign` signature. A Trivy report goes to code scanning and does not block.
+   attestation and a keyless `cosign` signature. Trivy and Grype reports go to code scanning and do not block. Grype findings of Medium severity or higher, or a failed Grype scan, show a warning on the run.
    `Tag Release` also calls `Registry`, which lists the version in the
    [MCP Registry](https://registry.modelcontextprotocol.io) as
    `io.github.gander-mcp/osm-overpass-mcp`. It logs in with GitHub OIDC and needs
