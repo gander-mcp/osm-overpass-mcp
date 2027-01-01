@@ -44,3 +44,61 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Run npm audit (all dependencies, moderate)
         run: npm audit --audit-level=moderate
+
+  image-scan:
+    name: Scan the published image
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      security-events: write # upload the Trivy and Grype reports
+    env:
+      IMAGE: ghcr.io/gander-mcp/osm-overpass-mcp:latest
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: "audit"
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: sarif
+          output: trivy.sarif
+          severity: CRITICAL,HIGH
+          limit-severities-for-sarif: true
+          cache: "false"
+      - name: Upload the Trivy report
+        if: ${{ !cancelled() && hashFiles('trivy.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-image
+      - name: Scan with Grype
+        id: grype
+        if: ${{ !cancelled() }}
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ env.IMAGE }}
+          fail-build: false
+          output-format: sarif
+          output-file: grype.sarif
+      - name: Upload the Grype report
+        if: ${{ !cancelled() && steps.grype.outcome == 'success' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: grype.sarif
+          category: grype-image
+      - name: Warn about findings
+        if: ${{ !cancelled() }}
+        run: |
+          for REPORT in trivy.sarif grype.sarif; do
+            [ -s "$REPORT" ] || continue
+            COUNT=$(jq '[.runs[].results[]] | length' "$REPORT")
+            if [ "$COUNT" -gt 0 ]; then
+              echo "::warning::Findings in $REPORT: $COUNT. See code scanning."
+            fi
+          done

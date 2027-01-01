@@ -40,6 +40,8 @@ jobs:
       security-events: write # upload the Trivy report
     env:
       IMAGE: ghcr.io/${{ github.repository }}
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -180,3 +182,56 @@ jobs:
         with:
           sarif_file: trivy.sarif
           category: trivy-image
+
+  # Its own job: the Grype installer is fetched by a git tag, so it gets no publishing rights.
+  grype:
+    name: Scan with Grype
+    needs: image
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      security-events: write # upload the Grype report
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            *.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
+            api.github.com:443
+            ghcr.io:443
+            github.com:443
+            grype.anchore.io:443
+            pkg-containers.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The image is already published, so a scanner failure must not fail the release.
+      - name: Scan with Grype
+        id: grype
+        continue-on-error: true
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ghcr.io/${{ github.repository }}@${{ needs.image.outputs.digest }}
+          fail-build: false
+          output-format: sarif
+          output-file: grype.sarif
+
+      - name: Upload the Grype report
+        # A failed scan leaves an empty report behind.
+        if: steps.grype.outcome == 'success'
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: grype.sarif
+          category: grype-image
+
+      # The action itself warns about findings.
+      - name: Warn about a failed Grype scan
+        if: steps.grype.outcome == 'failure'
+        run: echo "::warning::The Grype scan failed."
