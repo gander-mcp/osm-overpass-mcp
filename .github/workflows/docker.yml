@@ -52,6 +52,7 @@ jobs:
             *.blob.core.windows.net:443
             api.github.com:443
             auth.docker.io:443
+            docker-images-prod.s3.dualstack.us-east-1.amazonaws.com:443
             cdn.alpinelinux.org:443
             check.trivy.dev:443
             fulcio.sigstore.dev:443
